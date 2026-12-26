@@ -8,11 +8,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Opti CRM — Optical Shop Management Software">
   <!-- Free Google OAuth 2.0 Web Client ID (from Google Cloud Console -> Credentials) -->
-  <meta name="google-signin-client_id" content="787422396301-ols9rjbnsfglj8fmjcs2vh7nku0pgcmk.apps.googleusercontent.com">
+  <meta name="google-signin-client_id" content="780003409098-k7mlh5dvmnsqktf5o542fdtqqlaclpru.apps.googleusercontent.com">
 
   <!-- Preconnect hints for faster auth & API startup -->
   <link rel="preconnect" href="https://accounts.google.com" crossorigin>
-  <link rel="preconnect" href="https://optimanager-api-dvhy.onrender.com" crossorigin>
+  <link rel="preconnect" href="https://eyecon-crm.onrender.com" crossorigin>
+
+  <!-- Preload LCP splash logo (96x96 WebP) -->
+  <link rel="preload" as="image" href="icons/splash-logo-96.webp" type="image/webp" fetchpriority="high">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -86,91 +89,13 @@
 <body>
   <!-- Instant lightweight splash for fast FCP/LCP while Flutter Web boots -->
   <div id="opti-splash" aria-live="polite" aria-label="Loading Opti CRM">
-    <img class="opti-splash-logo" src="icons/Icon-192.png" alt="Opti CRM" width="96" height="96" />
+    <img class="opti-splash-logo" src="icons/splash-logo-96.webp" alt="Opti CRM" width="96" height="96" fetchpriority="high" />
     <div class="opti-splash-title">Opti CRM</div>
     <div class="opti-splash-spinner" role="status"></div>
   </div>
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script>
-    // Dismiss instant HTML splash once Flutter renders its first frame
-    window.addEventListener('flutter-first-frame', function () {
-      var splash = document.getElementById('opti-splash');
-      if (splash) {
-        splash.classList.add('hidden');
-        setTimeout(function () {
-          if (splash.parentNode) splash.parentNode.removeChild(splash);
-        }, 250);
-      }
-    }, { once: true });
-
-    window.optiGetGoogleClientId = function () {
-      var meta = document.querySelector('meta[name="google-signin-client_id"]');
-      return meta ? (meta.getAttribute('content') || '').trim() : '';
-    };
-    window.optiGoogleSignIn = function (clientId) {
-      return new Promise(function (resolve, reject) {
-        if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
-          reject(new Error('Google Sign-In is still loading. Please wait a moment and try again.'));
-          return;
-        }
-        var tokenClient = window.google.accounts.oauth2.initTokenClient({
-          client_id: clientId,
-          scope: 'openid email profile',
-          callback: function (resp) {
-            if (resp && resp.error) {
-              if (resp.error === 'access_denied') {
-                resolve('');
-                return;
-              }
-              reject(new Error(resp.error_description || resp.error));
-              return;
-            }
-            resolve(resp && resp.access_token ? resp.access_token : '');
-          },
-          error_callback: function (err) {
-            if (err && (err.type === 'popup_closed' || err.type === 'access_denied')) {
-              resolve('');
-              return;
-            }
-            reject(new Error((err && err.message) || 'Google Sign-In popup was blocked or failed to open.'));
-          }
-        });
-        tokenClient.requestAccessToken({ prompt: 'select_account' });
-      });
-    };
-
-    // Lazy-load Cloudflare Turnstile ONLY when a siteKey is actually used
-    var _turnstileScriptLoaded = false;
-    function _ensureTurnstileScript() {
-      if (_turnstileScriptLoaded || window.turnstile) return;
-      _turnstileScriptLoaded = true;
-      var s = document.createElement('script');
-      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-      s.async = true;
-      s.defer = true;
-      document.head.appendChild(s);
-    }
-
-    window.optiRenderTurnstile = function (container, siteKey, onSuccess, onExpired) {
-      if (!siteKey) return;
-      _ensureTurnstileScript();
-      function tryRender() {
-        if (window.turnstile && typeof window.turnstile.render === 'function') {
-          window.turnstile.render(container, {
-            sitekey: siteKey,
-            theme: 'light',
-            callback: function (token) { if (onSuccess) onSuccess(token); },
-            'expired-callback': function () { if (onExpired) onExpired(); },
-            'error-callback': function () { if (onExpired) onExpired(); },
-          });
-        } else {
-          setTimeout(tryRender, 200);
-        }
-      }
-      tryRender();
-    };
-  </script>
+  <script src="app_init.js" defer></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
