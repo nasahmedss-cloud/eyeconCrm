@@ -12,60 +12,37 @@ export const sanitizeMongoUri = (uri) => {
   return uri.replace(/\/\/(.*?)@/, '//*****:*****@');
 };
 
-let connectionPromise = null;
-let indexesMigrated = false;
-
 /**
- * Connect to dedicated MongoDB instance with connection caching.
- * Reuses an existing active connection or in-flight connection promise.
+ * Connect to dedicated MongoDB instance
  */
 export const connectDatabase = async () => {
-  // Reuse active connection if already connected
-  if (mongoose.connection.readyState === 1) {
-    return mongoose.connection;
-  }
-
-  // Reuse in-flight connection attempt to avoid duplicate pools
-  if (connectionPromise) {
-    return connectionPromise;
-  }
-
   const uri = env.MONGODB_URI;
   const safeUri = sanitizeMongoUri(uri);
 
-  connectionPromise = (async () => {
+  try {
+    logger.info({ uri: safeUri }, 'Connecting to dedicated MongoDB instance...');
+
+    // Recommended Mongoose connection options
+    await mongoose.connect(uri, {
+      serverSelectionTimeoutMS: 15000,
+      connectTimeoutMS: 20000,
+      maxPoolSize: 20,
+      minPoolSize: 2,
+    });
+
+    logger.info('✅ Successfully connected to MongoDB database');
+
+    // Ensure customer collection indexes have proper partialFilterExpression
     try {
-      logger.info({ uri: safeUri }, 'Connecting to dedicated MongoDB instance...');
-
-      await mongoose.connect(uri, {
-        serverSelectionTimeoutMS: 15000,
-        connectTimeoutMS: 20000,
-        maxPoolSize: 20,
-        minPoolSize: 2,
-      });
-
-      logger.info('✅ Successfully connected to MongoDB database');
-
-      // Ensure customer collection indexes have proper partialFilterExpression once per process
-      if (!indexesMigrated) {
-        try {
-          const { migrateCustomerIndexes } = await import('../../scripts/migrate-customer-indexes.js');
-          await migrateCustomerIndexes();
-          indexesMigrated = true;
-        } catch (idxErr) {
-          logger.warn({ err: idxErr.message }, 'Notice during customer index verification');
-        }
-      }
-
-      return mongoose.connection;
-    } catch (error) {
-      connectionPromise = null;
-      logger.error({ err: error.message }, '❌ Failed to connect to MongoDB');
-      throw error;
+      const { migrateCustomerIndexes } = await import('../../scripts/migrate-customer-indexes.js');
+      await migrateCustomerIndexes();
+    } catch (idxErr) {
+      logger.warn({ err: idxErr.message }, 'Notice during customer index verification');
     }
-  })();
-
-  return connectionPromise;
+  } catch (error) {
+    logger.error({ err: error.message }, '❌ Failed to connect to MongoDB');
+    throw error;
+  }
 };
 
 /**
@@ -81,7 +58,6 @@ export const isDatabaseConnected = () => {
  * Gracefully close MongoDB connection
  */
 export const disconnectDatabase = async () => {
-  connectionPromise = null;
   if (mongoose.connection.readyState !== 0) {
     logger.info('Closing MongoDB connection...');
     await mongoose.disconnect();
@@ -91,7 +67,6 @@ export const disconnectDatabase = async () => {
 
 // Listen to connection lifecycle events
 mongoose.connection.on('disconnected', () => {
-  connectionPromise = null;
   logger.warn('MongoDB connection lost / disconnected.');
 });
 

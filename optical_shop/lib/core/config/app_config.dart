@@ -60,13 +60,14 @@ class AppConfig {
   }
 
   /// Timeout duration for connecting to the backend server.
-  static const Duration connectTimeout = Duration(seconds: 10);
+  static const Duration connectTimeout = Duration(seconds: 20);
 
   /// Timeout duration for receiving a response from the backend.
-  static const Duration receiveTimeout = Duration(seconds: 15);
+  /// Set to 60s so free-tier Render cold starts (30-50s) don't fail prematurely.
+  static const Duration receiveTimeout = Duration(seconds: 60);
 
   /// Application branding name.
-  static const String appName = 'OptiManager';
+  static const String appName = 'Opti CRM';
 
   /// Application version tag.
   static const String appVersion = '1.0.0';
