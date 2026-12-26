@@ -1,0 +1,9 @@
+{
+  "name": "eyecon-crm-web",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Build wrapper for Flutter Web deployment on Cloudflare",
+  "scripts": {
+    "build": "bash ./build_web.sh"
+  }
+}
