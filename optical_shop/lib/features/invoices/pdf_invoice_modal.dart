@@ -1,8 +1,10 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 import '../../providers/app_state_provider.dart';
 import '../../data/models/order_model.dart';
+import '../../data/models/shop_profile_model.dart';
 import '../../services/pdf_service.dart';
 import '../../services/whatsapp_share_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -25,11 +27,32 @@ class PdfInvoiceModal extends ConsumerStatefulWidget {
 
 class _PdfInvoiceModalState extends ConsumerState<PdfInvoiceModal> {
   late InvoiceTemplate _selectedTemplate;
+  final Map<InvoiceTemplate, Future<Uint8List>> _pdfFutures = {};
 
   @override
   void initState() {
     super.initState();
     _selectedTemplate = widget.initialTemplate;
+    // Warm up the initial PDF immediately on modal open
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final shop = ref.read(appStateProvider).shopProfile;
+      _getPdfFuture(shop, _selectedTemplate);
+    });
+  }
+
+  Future<Uint8List> _getPdfFuture(
+    ShopProfileModel shop,
+    InvoiceTemplate template,
+  ) {
+    return _pdfFutures.putIfAbsent(
+      template,
+      () => PdfService.getOrGenerateInvoicePdf(
+        shop: shop,
+        order: widget.order,
+        template: template,
+      ),
+    );
   }
 
   @override
@@ -77,11 +100,7 @@ class _PdfInvoiceModalState extends ConsumerState<PdfInvoiceModal> {
                   children: [
                     ElevatedButton.icon(
                       onPressed: () async {
-                        final bytes = await PdfService.getOrGenerateInvoicePdf(
-                          shop: shop,
-                          order: order,
-                          template: _selectedTemplate,
-                        );
+                        final bytes = await _getPdfFuture(shop, _selectedTemplate);
                         if (context.mounted) {
                           showDialog(
                             context: context,
@@ -122,21 +141,18 @@ class _PdfInvoiceModalState extends ConsumerState<PdfInvoiceModal> {
             ),
             const SizedBox(height: 12),
 
-            // Live PDF Preview Widget (uses selected template for preview, print, download & share)
+            // Live PDF Preview Widget (uses memoized future & self-hosted pdf.js for fast rendering)
             Expanded(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: PdfPreview(
                   key: ValueKey(_selectedTemplate),
-                  build: (format) => PdfService.getOrGenerateInvoicePdf(
-                    shop: shop,
-                    order: order,
-                    template: _selectedTemplate,
-                  ),
+                  build: (format) => _getPdfFuture(shop, _selectedTemplate),
                   allowPrinting: true,
                   allowSharing: true,
                   canChangeOrientation: false,
                   canChangePageFormat: false,
+                  useActions: true,
                   pdfFileName: pdfFilename,
                 ),
               ),

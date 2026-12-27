@@ -1,3 +1,6 @@
+// Point Flutter's printing/PdfPreview plugin to self-hosted pdf.js on Cloudflare edge
+window.dartPdfJsBaseUrl = new URL('pdfjs/', document.baseURI).toString();
+
 // Dismiss instant HTML splash once Flutter renders its first frame
 window.addEventListener('flutter-first-frame', function () {
   var splash = document.getElementById('opti-splash');

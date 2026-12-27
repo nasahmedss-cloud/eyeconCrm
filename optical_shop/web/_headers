@@ -26,6 +26,14 @@
 /main.dart.js
   Cache-Control: public, max-age=3600, must-revalidate
 
+/pdfjs/*
+  Content-Type: text/javascript; charset=utf-8
+  Cache-Control: public, max-age=31536000, immutable
+
+/pdfjs_loader.mjs
+  Content-Type: text/javascript; charset=utf-8
+  Cache-Control: public, max-age=3600, must-revalidate
+
 /canvaskit/*
   Cache-Control: public, max-age=31536000, immutable
 

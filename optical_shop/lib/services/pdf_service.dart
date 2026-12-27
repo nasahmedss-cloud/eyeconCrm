@@ -55,6 +55,8 @@ class PdfService {
 
   // In-memory cache for decoded/fetched shop logo bytes
   static final Map<String, Uint8List> _logoBytesCache = {};
+  // Short-circuit broken/unreachable remote logo URLs so they never stall PDF rendering
+  static final Map<String, DateTime> _failedLogoUrls = {};
 
   static String _buildCacheKey(
     String shopId,
@@ -172,14 +174,17 @@ class PdfService {
   static void clearAllCache() {
     _pdfCache.clear();
     _logoBytesCache.clear();
+    _failedLogoUrls.clear();
   }
 
   /// Clear cached logo bytes.
   static void clearLogoCache([String? url]) {
     if (url != null) {
       _logoBytesCache.remove(url);
+      _failedLogoUrls.remove(url);
     } else {
       _logoBytesCache.clear();
+      _failedLogoUrls.clear();
     }
   }
 
@@ -612,29 +617,37 @@ class PdfService {
     // Load custom shop logo if available (using memory cache to avoid repeated HTTP fetches & base64 decodes)
     pw.MemoryImage? logoImage;
     if (shop.hasCustomLogo) {
-      try {
-        final url = shop.resolvedLogoUrl;
-        Uint8List? cachedLogoBytes = _logoBytesCache[url];
-        if (cachedLogoBytes == null || cachedLogoBytes.isEmpty) {
-          if (url.startsWith('data:image/')) {
-            final commaIdx = url.indexOf(',');
-            final base64Str = commaIdx != -1 ? url.substring(commaIdx + 1) : url;
-            cachedLogoBytes = base64Decode(base64Str);
-          } else if (url.startsWith('http://') || url.startsWith('https://')) {
-            final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 4));
-            if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
-              cachedLogoBytes = res.bodyBytes;
+      final url = shop.resolvedLogoUrl;
+      final failedAt = _failedLogoUrls[url];
+      final skipFetch = failedAt != null &&
+          DateTime.now().difference(failedAt).inMinutes < 5;
+      if (!skipFetch) {
+        try {
+          Uint8List? cachedLogoBytes = _logoBytesCache[url];
+          if (cachedLogoBytes == null || cachedLogoBytes.isEmpty) {
+            if (url.startsWith('data:image/')) {
+              final commaIdx = url.indexOf(',');
+              final base64Str = commaIdx != -1 ? url.substring(commaIdx + 1) : url;
+              cachedLogoBytes = base64Decode(base64Str);
+            } else if (url.startsWith('http://') || url.startsWith('https://')) {
+              final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 2));
+              if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+                cachedLogoBytes = res.bodyBytes;
+              } else {
+                _failedLogoUrls[url] = DateTime.now();
+              }
+            }
+            if (cachedLogoBytes != null && cachedLogoBytes.isNotEmpty) {
+              _logoBytesCache[url] = cachedLogoBytes;
             }
           }
           if (cachedLogoBytes != null && cachedLogoBytes.isNotEmpty) {
-            _logoBytesCache[url] = cachedLogoBytes;
+            logoImage = pw.MemoryImage(cachedLogoBytes);
           }
+        } catch (_) {
+          // Remember failure briefly so subsequent PDF previews render immediately
+          _failedLogoUrls[url] = DateTime.now();
         }
-        if (cachedLogoBytes != null && cachedLogoBytes.isNotEmpty) {
-          logoImage = pw.MemoryImage(cachedLogoBytes);
-        }
-      } catch (_) {
-        // Fall back gracefully if logo network fetch fails
       }
     }
 
@@ -1141,13 +1154,7 @@ class PdfService {
                       }),
                       // Totals Footer Row
                       pw.TableRow(
-                        decoration: pw.BoxDecoration(
-                          color: _totalsRowBg,
-                          borderRadius: const pw.BorderRadius.only(
-                            bottomLeft: pw.Radius.circular(5.5),
-                            bottomRight: pw.Radius.circular(5.5),
-                          ),
-                        ),
+                        decoration: pw.BoxDecoration(color: _totalsRowBg),
                         children: [
                           _buildTableCell('', fontSize: 7.5),
                           _buildTableCell('ITEMS TOTAL', isBold: true, fontSize: 7.6, textColor: _navyPrimary),

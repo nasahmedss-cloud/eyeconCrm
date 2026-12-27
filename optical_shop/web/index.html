@@ -14,8 +14,9 @@
   <link rel="preconnect" href="https://accounts.google.com" crossorigin>
   <link rel="preconnect" href="https://eyecon-crm.onrender.com" crossorigin>
 
-  <!-- Preload LCP splash logo (96x96 WebP) -->
+  <!-- Preload LCP splash logo (96x96 WebP) & self-hosted PDF.js viewer -->
   <link rel="preload" as="image" href="icons/splash-logo-96.webp" type="image/webp" fetchpriority="high">
+  <link rel="modulepreload" href="pdfjs/pdf.min.mjs">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -96,6 +97,7 @@
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="app_init.js" defer></script>
+  <script type="module" src="pdfjs_loader.mjs"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
