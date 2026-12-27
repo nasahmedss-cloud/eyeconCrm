@@ -72,13 +72,20 @@ class PdfService {
     CustomerModel? customer,
     InvoiceTemplate template = InvoiceTemplate.detailed,
   }) {
+    final itemsSig = order.items
+        .map((i) =>
+            '${i.title}:${i.category}:${i.quantity}:${i.price}:${i.discountType}:${i.discountValue}:${i.effectiveDiscountAmount}:${i.effectiveFinalPrice}')
+        .join(';');
     return [
-      'v2_ref_design',
+      'v3_premium_navy',
       template.name,
       shop.shopId,
       shop.shopName,
       shop.address,
       shop.phone,
+      shop.email,
+      shop.gstNumber,
+      shop.defaultGstRate,
       shop.resolvedLogoUrl,
       shop.invoiceTerms,
       shop.invoiceFooter,
@@ -87,12 +94,16 @@ class PdfService {
       order.customerName,
       order.customerPhone,
       order.customerAddress,
+      order.grossSubtotal,
+      order.discount,
+      order.taxAmount,
       order.netTotal,
       order.paidAmount,
       order.remainingAmount,
       order.paymentStatus.name,
+      order.paymentMethod.name,
       order.payments.length,
-      order.items.length,
+      itemsSig,
       order.orderDate.millisecondsSinceEpoch,
       customer?.address ?? '',
     ].join('|');
@@ -205,34 +216,39 @@ class PdfService {
     return _pdfCache[key]?.filePath;
   }
 
-  // Reference Design Palette Constants
-  static final PdfColor _navyHeading = PdfColor.fromHex('#002080');
-  static final PdfColor _darkBlue = PdfColor.fromHex('#0F2942');
-  static final PdfColor _navyAccent = PdfColor.fromHex('#1E3A8A');
-  static final PdfColor _lightBlueBg = PdfColor.fromHex('#F0F7FF');
-  static final PdfColor _lightBlueHeaderBg = PdfColor.fromHex('#EBF3FC');
-  static final PdfColor _lightBlueBorder = PdfColor.fromHex('#D0E2F7');
-  static final PdfColor _tableHeaderBg = PdfColor.fromHex('#ECEFF1');
-  static final PdfColor _grayBorder = PdfColor.fromHex('#E0E0E0');
-  static final PdfColor _textPrimary = PdfColor.fromHex('#1E293B');
-  static final PdfColor _textSecondary = PdfColor.fromHex('#4B5563');
-  static final PdfColor _textMuted = PdfColor.fromHex('#94A3B8');
+  // Premium Blue & White Palette Constants
+  static final PdfColor _navyPrimary = PdfColor.fromHex('#082B68');
+  static final PdfColor _royalBlue = PdfColor.fromHex('#1765D1');
+  static final PdfColor _lightBlueSurface = PdfColor.fromHex('#EEF4FF');
+  static final PdfColor _rowAltBg = PdfColor.fromHex('#F8FAFF');
+  static final PdfColor _totalsRowBg = PdfColor.fromHex('#E4EEFF');
+  static final PdfColor _successGreen = PdfColor.fromHex('#22C55E');
 
-  // Status Badge Colors matching reference design
-  static final PdfColor _badgePaidBg = PdfColor.fromHex('#D4F7DC');
-  static final PdfColor _badgePaidBorder = PdfColor.fromHex('#86EFAC');
-  static final PdfColor _badgePaidText = PdfColor.fromHex('#166534');
+  // Shared / Report Palette Aliases
+  static final PdfColor _darkBlue = PdfColor.fromHex('#082B68');
+  static final PdfColor _navyAccent = PdfColor.fromHex('#1765D1');
+  static final PdfColor _lightBlueBg = PdfColor.fromHex('#EEF4FF');
+  static final PdfColor _lightBlueBorder = PdfColor.fromHex('#C7DAFA');
+  static final PdfColor _grayBorder = PdfColor.fromHex('#DCE5F2');
+  static final PdfColor _textPrimary = PdfColor.fromHex('#0F172A');
+  static final PdfColor _textSecondary = PdfColor.fromHex('#475569');
+  static final PdfColor _textMuted = PdfColor.fromHex('#64748B');
+
+  // Status Badge Colors
+  static final PdfColor _badgePaidBg = PdfColor.fromHex('#DCFCE7');
+  static final PdfColor _badgePaidBorder = PdfColor.fromHex('#22C55E');
+  static final PdfColor _badgePaidText = PdfColor.fromHex('#15803D');
 
   static final PdfColor _statusPaidBg = PdfColor.fromHex('#DCFCE7');
-  static final PdfColor _statusPaidText = PdfColor.fromHex('#166534');
+  static final PdfColor _statusPaidText = PdfColor.fromHex('#15803D');
 
   static final PdfColor _statusPartialBg = PdfColor.fromHex('#FEF3C7');
-  static final PdfColor _statusPartialBorder = PdfColor.fromHex('#FCD34D');
-  static final PdfColor _statusPartialText = PdfColor.fromHex('#9A3412');
+  static final PdfColor _statusPartialBorder = PdfColor.fromHex('#F59E0B');
+  static final PdfColor _statusPartialText = PdfColor.fromHex('#B45309');
 
-  static final PdfColor _statusUnpaidBg = PdfColor.fromHex('#F1F5F9');
-  static final PdfColor _statusUnpaidBorder = PdfColor.fromHex('#CBD5E1');
-  static final PdfColor _statusUnpaidText = PdfColor.fromHex('#475569');
+  static final PdfColor _statusUnpaidBg = PdfColor.fromHex('#FEE2E2');
+  static final PdfColor _statusUnpaidBorder = PdfColor.fromHex('#EF4444');
+  static final PdfColor _statusUnpaidText = PdfColor.fromHex('#B91C1C');
 
   // Vector SVG Path for Indian Rupee Symbol (₹)
   static const String _rupeePath =
@@ -415,21 +431,24 @@ class PdfService {
     return text.replaceAll('—', '-').replaceAll('–', '-');
   }
 
-  static pw.Widget _buildSectionHeaderBanner(String title) {
+  static pw.Widget _buildSectionHeaderBanner(String title, {bool royalAccent = false}) {
     return pw.Container(
       width: double.infinity,
-      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       decoration: pw.BoxDecoration(
-        color: _lightBlueHeaderBg,
-        border: pw.Border.all(color: _grayBorder, width: 0.5),
+        color: royalAccent ? _royalBlue : _navyPrimary,
+        borderRadius: const pw.BorderRadius.only(
+          topLeft: pw.Radius.circular(5),
+          topRight: pw.Radius.circular(5),
+        ),
       ),
       child: pw.Text(
         title,
         style: pw.TextStyle(
-          fontSize: 8.5,
+          fontSize: 8,
           fontWeight: pw.FontWeight.bold,
-          color: _navyHeading,
-          letterSpacing: 0.4,
+          color: PdfColors.white,
+          letterSpacing: 0.7,
         ),
       ),
     );
@@ -439,28 +458,29 @@ class PdfService {
     required String label,
     required String value,
     pw.Widget? customValueWidget,
-    double labelWidth = 50,
+    double labelWidth = 54,
   }) {
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 2.5),
       child: pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
           pw.SizedBox(
             width: labelWidth,
             child: pw.Text(
               label,
               style: pw.TextStyle(
-                fontSize: 8.5,
-                color: _textSecondary,
+                fontSize: 8,
+                fontWeight: pw.FontWeight.bold,
+                color: _textMuted,
               ),
             ),
           ),
           pw.Text(
             ':  ',
             style: pw.TextStyle(
-              fontSize: 8.5,
-              color: _textSecondary,
+              fontSize: 8,
+              color: _textMuted,
             ),
           ),
           if (customValueWidget != null)
@@ -471,7 +491,7 @@ class PdfService {
                 value.trim().isNotEmpty ? value.trim() : '-',
                 style: pw.TextStyle(
                   fontSize: 8.5,
-                  fontWeight: pw.FontWeight.normal,
+                  fontWeight: pw.FontWeight.bold,
                   color: _textPrimary,
                 ),
                 maxLines: 2,
@@ -485,19 +505,62 @@ class PdfService {
   static pw.Widget _buildTableCell(
     String text, {
     bool isHeader = false,
+    bool isBold = false,
     pw.TextAlign align = pw.TextAlign.left,
     double fontSize = 8.0,
+    PdfColor? textColor,
   }) {
     return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5.5),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 6),
       child: pw.Text(
         text,
         style: pw.TextStyle(
           fontSize: fontSize,
-          fontWeight: isHeader ? pw.FontWeight.bold : pw.FontWeight.normal,
-          color: isHeader ? _navyHeading : _textPrimary,
+          fontWeight: (isHeader || isBold) ? pw.FontWeight.bold : pw.FontWeight.normal,
+          color: textColor ?? (isHeader ? _navyPrimary : _textPrimary),
         ),
         textAlign: align,
+      ),
+    );
+  }
+
+  static pw.Widget _buildPriceCell(
+    double amount, {
+    pw.Alignment alignment = pw.Alignment.centerRight,
+    double fontSize = 7.8,
+    pw.FontWeight fontWeight = pw.FontWeight.normal,
+    PdfColor? color,
+    bool isNegative = false,
+    String? subLabel,
+  }) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5.5),
+      child: pw.Align(
+        alignment: alignment,
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.end,
+          mainAxisSize: pw.MainAxisSize.min,
+          children: [
+            _formatPrice(
+              amount,
+              fontSize: fontSize,
+              fontWeight: fontWeight,
+              color: color ?? _textPrimary,
+              isNegative: isNegative,
+            ),
+            if (subLabel != null && subLabel.isNotEmpty) ...[
+              pw.SizedBox(height: 1),
+              pw.Text(
+                subLabel,
+                style: pw.TextStyle(
+                  fontSize: 6.3,
+                  color: _badgePaidText,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -580,50 +643,115 @@ class PdfService {
         ? order.customerAddress.trim()
         : (customer?.address.trim().isNotEmpty == true ? customer!.address.trim() : '');
 
-    // Check if prescription has PD recorded (only evaluated for Detailed template)
-    final includePrescription = template.includePrescription && order.prescription != null;
+    // Check if prescription has actual values (never show empty prescription section!)
+    final includePrescription =
+        template.includePrescription && order.hasPrescriptionValues;
     final hasPd = includePrescription &&
         (order.prescription!.rightEye.pd.trim().isNotEmpty ||
             order.prescription!.leftEye.pd.trim().isNotEmpty);
 
-    // Prepare purchased items list
+    // Prepare purchased items list with per-item original price, discount & final price
     final displayItems = <({
       String title,
       String category,
       int quantity,
+      double originalPrice,
+      double discountAmount,
+      String discountLabel,
+      double finalPrice,
     })>[];
 
     if (order.items.isNotEmpty) {
       for (final item in order.items) {
+        final lineGross = item.totalPrice;
+        final discAmt = item.effectiveDiscountAmount;
+        final discLabel = (discAmt > 0 && item.isPercentDiscount && item.discountValue > 0)
+            ? '${item.discountValue == item.discountValue.roundToDouble() ? item.discountValue.toStringAsFixed(0) : item.discountValue.toStringAsFixed(1)}% off'
+            : '';
         displayItems.add((
           title: item.title,
           category: _formatCategory(item.category),
           quantity: item.quantity,
+          originalPrice: lineGross,
+          discountAmount: discAmt,
+          discountLabel: discLabel,
+          finalPrice: item.effectiveFinalPrice,
         ));
       }
     } else {
-      if (order.frameName.trim().isNotEmpty) {
+      final hasFrame = order.frameName.trim().isNotEmpty;
+      final hasLens = order.lensName.trim().isNotEmpty;
+      final fallbackTotal = order.grossSubtotal > 0 ? order.grossSubtotal : order.netTotal;
+      final fallbackDisc = order.discount;
+      if (hasFrame && hasLens) {
+        final halfGross = double.parse((fallbackTotal / 2).toStringAsFixed(2));
+        final otherGross = double.parse((fallbackTotal - halfGross).toStringAsFixed(2));
+        final halfDisc = double.parse((fallbackDisc / 2).toStringAsFixed(2));
+        final otherDisc = double.parse((fallbackDisc - halfDisc).toStringAsFixed(2));
         displayItems.add((
           title: order.frameName.trim(),
           category: 'Frame',
           quantity: 1,
+          originalPrice: halfGross,
+          discountAmount: halfDisc,
+          discountLabel: '',
+          finalPrice: (halfGross - halfDisc).clamp(0.0, double.infinity),
         ));
-      }
-      if (order.lensName.trim().isNotEmpty) {
         displayItems.add((
           title: order.lensName.trim(),
           category: 'Lens',
           quantity: 1,
+          originalPrice: otherGross,
+          discountAmount: otherDisc,
+          discountLabel: '',
+          finalPrice: (otherGross - otherDisc).clamp(0.0, double.infinity),
         ));
-      }
-      if (displayItems.isEmpty) {
+      } else if (hasFrame) {
         displayItems.add((
-          title: 'General Sale',
+          title: order.frameName.trim(),
+          category: 'Frame',
+          quantity: 1,
+          originalPrice: fallbackTotal,
+          discountAmount: fallbackDisc,
+          discountLabel: '',
+          finalPrice: (fallbackTotal - fallbackDisc).clamp(0.0, double.infinity),
+        ));
+      } else if (hasLens) {
+        displayItems.add((
+          title: order.lensName.trim(),
+          category: 'Lens',
+          quantity: 1,
+          originalPrice: fallbackTotal,
+          discountAmount: fallbackDisc,
+          discountLabel: '',
+          finalPrice: (fallbackTotal - fallbackDisc).clamp(0.0, double.infinity),
+        ));
+      } else {
+        displayItems.add((
+          title: 'General Optical Sale',
           category: 'General',
           quantity: 1,
+          originalPrice: fallbackTotal,
+          discountAmount: fallbackDisc,
+          discountLabel: '',
+          finalPrice: (fallbackTotal - fallbackDisc).clamp(0.0, double.infinity),
         ));
       }
     }
+
+    // Aggregate totals from items (consistent with summary card)
+    final tableTotalOriginal = displayItems.fold<double>(0.0, (s, i) => s + i.originalPrice);
+    final tableTotalDiscount = displayItems.fold<double>(0.0, (s, i) => s + i.discountAmount);
+    final tableTotalFinal = displayItems.fold<double>(0.0, (s, i) => s + i.finalPrice);
+    final summarySubtotal = order.grossSubtotal > 0 ? order.grossSubtotal : tableTotalOriginal;
+    final summaryDiscount = order.discount > 0 ? order.discount : tableTotalDiscount;
+    final taxableBase = (summarySubtotal - summaryDiscount).clamp(0.0, double.infinity);
+    final effectiveGstRate = (order.taxAmount > 0 && taxableBase > 0)
+        ? ((order.taxAmount / taxableBase) * 100).roundToDouble()
+        : shop.defaultGstRate;
+
+    final resolvedShopName =
+        _sanitizePdfText(shop.shopName.trim().isNotEmpty ? shop.shopName.trim() : 'Optical Shop');
 
     // Shop address formatted
     final shopAddressParts = [
@@ -637,15 +765,69 @@ class PdfService {
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.symmetric(horizontal: 32, vertical: 26),
+        margin: const pw.EdgeInsets.fromLTRB(28, 22, 28, 24),
+        footer: (pw.Context ctx) {
+          return pw.Container(
+            margin: const pw.EdgeInsets.only(top: 10),
+            padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: pw.BoxDecoration(
+              color: _lightBlueSurface,
+              borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+            ),
+            child: pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  shop.invoiceFooter.trim().isNotEmpty
+                      ? _sanitizePdfText(shop.invoiceFooter.trim())
+                      : 'Thank you for choosing $resolvedShopName for your vision care!',
+                  style: pw.TextStyle(
+                    fontSize: 7.2,
+                    fontWeight: pw.FontWeight.bold,
+                    color: _navyPrimary,
+                  ),
+                ),
+                pw.Text(
+                  'Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+                  style: pw.TextStyle(fontSize: 7, color: _textMuted),
+                ),
+              ],
+            ),
+          );
+        },
         build: (pw.Context context) {
           return [
-            // 1. Header: Left (Logo & Shop Info), Right (Light-Blue INVOICE Box)
+            // Premium Top Navy & Royal Blue Accent Strip
+            pw.Container(
+              height: 5,
+              width: double.infinity,
+              decoration: pw.BoxDecoration(
+                color: _navyPrimary,
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(2.5)),
+              ),
+              child: pw.Align(
+                alignment: pw.Alignment.centerRight,
+                child: pw.Container(
+                  width: 140,
+                  height: 5,
+                  decoration: pw.BoxDecoration(
+                    color: _royalBlue,
+                    borderRadius: const pw.BorderRadius.only(
+                      topRight: pw.Radius.circular(2.5),
+                      bottomRight: pw.Radius.circular(2.5),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            pw.SizedBox(height: 14),
+
+            // 1. Header Section: Shop Logo & Info | Invoice Metadata Box
             pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                // Left: Shop Info & optional Logo
+                // Left: Shop Branding
                 pw.Expanded(
                   flex: 6,
                   child: pw.Row(
@@ -653,9 +835,15 @@ class PdfService {
                     children: [
                       if (logoImage != null)
                         pw.Container(
-                          width: 60,
-                          height: 60,
+                          width: 62,
+                          height: 62,
                           margin: const pw.EdgeInsets.only(right: 12),
+                          padding: const pw.EdgeInsets.all(4),
+                          decoration: pw.BoxDecoration(
+                            color: PdfColors.white,
+                            borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
+                            border: pw.Border.all(color: _lightBlueBorder, width: 0.8),
+                          ),
                           child: pw.Image(logoImage, fit: pw.BoxFit.contain),
                         ),
                       pw.Expanded(
@@ -663,39 +851,44 @@ class PdfService {
                           crossAxisAlignment: pw.CrossAxisAlignment.start,
                           children: [
                             pw.Text(
-                              _sanitizePdfText(shop.shopName.trim().isNotEmpty ? shop.shopName.trim() : 'Optical Shop'),
+                              resolvedShopName,
                               style: pw.TextStyle(
                                 fontSize: 18,
                                 fontWeight: pw.FontWeight.bold,
-                                color: _navyHeading,
+                                color: _navyPrimary,
+                                letterSpacing: 0.2,
                               ),
                             ),
                             if (formattedShopAddress.isNotEmpty) ...[
                               pw.SizedBox(height: 3),
                               pw.Text(
                                 _sanitizePdfText(formattedShopAddress),
-                                style: pw.TextStyle(fontSize: 8.5, color: _textSecondary),
+                                style: pw.TextStyle(fontSize: 8, color: _textSecondary),
                               ),
                             ],
                             if (shop.phone.trim().isNotEmpty) ...[
                               pw.SizedBox(height: 2),
                               pw.Text(
                                 'Phone: ${shop.phone.trim()}',
-                                style: pw.TextStyle(fontSize: 8.5, color: _textSecondary),
+                                style: pw.TextStyle(fontSize: 8, color: _textSecondary),
                               ),
                             ],
                             if (shop.email.trim().isNotEmpty) ...[
                               pw.SizedBox(height: 2),
                               pw.Text(
                                 'Email: ${shop.email.trim()}',
-                                style: pw.TextStyle(fontSize: 8.5, color: _textSecondary),
+                                style: pw.TextStyle(fontSize: 8, color: _textSecondary),
                               ),
                             ],
                             if (shop.gstNumber.trim().isNotEmpty) ...[
                               pw.SizedBox(height: 2),
                               pw.Text(
                                 'GSTIN: ${shop.gstNumber.trim()}',
-                                style: pw.TextStyle(fontSize: 8.5, color: _textSecondary),
+                                style: pw.TextStyle(
+                                  fontSize: 8,
+                                  fontWeight: pw.FontWeight.bold,
+                                  color: _royalBlue,
+                                ),
                               ),
                             ],
                           ],
@@ -705,14 +898,14 @@ class PdfService {
                   ),
                 ),
                 pw.SizedBox(width: 14),
-                // Right: INVOICE Card Container (Light-Blue Tinted Box)
+                // Right: Premium Invoice Card
                 pw.Container(
-                  width: 175,
-                  padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  width: 185,
+                  padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                   decoration: pw.BoxDecoration(
-                    color: _lightBlueHeaderBg,
-                    borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
-                    border: pw.Border.all(color: _lightBlueBorder, width: 0.5),
+                    color: _lightBlueSurface,
+                    borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
+                    border: pw.Border.all(color: _lightBlueBorder, width: 0.8),
                   ),
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
@@ -720,62 +913,46 @@ class PdfService {
                       pw.Text(
                         'INVOICE',
                         style: pw.TextStyle(
-                          fontSize: 18,
+                          fontSize: 17,
                           fontWeight: pw.FontWeight.bold,
-                          color: _navyHeading,
-                          letterSpacing: 0.8,
+                          color: _navyPrimary,
+                          letterSpacing: 1.2,
                         ),
                       ),
-                      pw.SizedBox(height: 5),
-                      pw.RichText(
-                        text: pw.TextSpan(
-                          children: [
-                            pw.TextSpan(
-                              text: 'No: ',
-                              style: pw.TextStyle(
-                                fontSize: 9,
-                                fontWeight: pw.FontWeight.bold,
-                                color: _textPrimary,
-                              ),
-                            ),
-                            pw.TextSpan(
-                              text: order.invoiceNumber,
-                              style: pw.TextStyle(
-                                fontSize: 9,
-                                fontWeight: pw.FontWeight.bold,
-                                color: _textPrimary,
-                              ),
-                            ),
-                          ],
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        order.invoiceNumber,
+                        style: pw.TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: _royalBlue,
                         ),
                       ),
                       pw.SizedBox(height: 3),
                       pw.Text(
                         'Date: ${_formatInvoiceDate(order.orderDate)}',
-                        style: pw.TextStyle(fontSize: 8.5, color: _textPrimary),
+                        style: pw.TextStyle(fontSize: 8.2, color: _textSecondary),
                       ),
-                      pw.SizedBox(height: 6),
+                      pw.SizedBox(height: 7),
                       _buildStatusBadge(order.paymentStatus),
                     ],
                   ),
                 ),
               ],
             ),
-            pw.SizedBox(height: 12),
-            pw.Divider(color: _grayBorder, thickness: 0.5),
-            pw.SizedBox(height: 10),
+            pw.SizedBox(height: 14),
 
-            // 2. Customer Details & Payment Method (Side-by-Side Cards)
+            // 2. Customer Details & Payment Details (Two Separate Rounded Cards)
             pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                // Left: Customer Details Card
+                // Customer Details Card
                 pw.Expanded(
                   child: pw.Container(
                     decoration: pw.BoxDecoration(
                       color: PdfColors.white,
-                      borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
-                      border: pw.Border.all(color: _grayBorder, width: 0.5),
+                      borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                      border: pw.Border.all(color: _lightBlueBorder, width: 0.7),
                     ),
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -783,25 +960,31 @@ class PdfService {
                         pw.Container(
                           width: double.infinity,
                           padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
-                          color: _lightBlueHeaderBg,
+                          decoration: pw.BoxDecoration(
+                            color: _lightBlueSurface,
+                            borderRadius: const pw.BorderRadius.only(
+                              topLeft: pw.Radius.circular(5.5),
+                              topRight: pw.Radius.circular(5.5),
+                            ),
+                          ),
                           child: pw.Text(
                             'CUSTOMER DETAILS',
                             style: pw.TextStyle(
-                              fontSize: 8.5,
+                              fontSize: 7.8,
                               fontWeight: pw.FontWeight.bold,
-                              color: _navyHeading,
-                              letterSpacing: 0.4,
+                              color: _navyPrimary,
+                              letterSpacing: 0.6,
                             ),
                           ),
                         ),
-                        pw.Divider(color: _grayBorder, thickness: 0.5, height: 0.5),
+                        pw.Container(height: 0.6, color: _lightBlueBorder),
                         pw.Padding(
-                          padding: const pw.EdgeInsets.all(8),
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                           child: pw.Column(
                             crossAxisAlignment: pw.CrossAxisAlignment.start,
                             children: [
                               _buildDetailRow(label: 'Name', value: order.customerName),
-                              _buildDetailRow(label: 'Phone', value: order.customerPhone),
+                              _buildDetailRow(label: 'Mobile', value: order.customerPhone),
                               _buildDetailRow(label: 'Address', value: resolvedAddress),
                             ],
                           ),
@@ -811,13 +994,13 @@ class PdfService {
                   ),
                 ),
                 pw.SizedBox(width: 12),
-                // Right: Payment Method Card
+                // Payment Details Card
                 pw.Expanded(
                   child: pw.Container(
                     decoration: pw.BoxDecoration(
                       color: PdfColors.white,
-                      borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
-                      border: pw.Border.all(color: _grayBorder, width: 0.5),
+                      borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                      border: pw.Border.all(color: _lightBlueBorder, width: 0.7),
                     ),
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -825,20 +1008,26 @@ class PdfService {
                         pw.Container(
                           width: double.infinity,
                           padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
-                          color: _lightBlueHeaderBg,
+                          decoration: pw.BoxDecoration(
+                            color: _lightBlueSurface,
+                            borderRadius: const pw.BorderRadius.only(
+                              topLeft: pw.Radius.circular(5.5),
+                              topRight: pw.Radius.circular(5.5),
+                            ),
+                          ),
                           child: pw.Text(
-                            'PAYMENT METHOD',
+                            'PAYMENT DETAILS',
                             style: pw.TextStyle(
-                              fontSize: 8.5,
+                              fontSize: 7.8,
                               fontWeight: pw.FontWeight.bold,
-                              color: _navyHeading,
-                              letterSpacing: 0.4,
+                              color: _navyPrimary,
+                              letterSpacing: 0.6,
                             ),
                           ),
                         ),
-                        pw.Divider(color: _grayBorder, thickness: 0.5, height: 0.5),
+                        pw.Container(height: 0.6, color: _lightBlueBorder),
                         pw.Padding(
-                          padding: const pw.EdgeInsets.all(8),
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                           child: pw.Column(
                             crossAxisAlignment: pw.CrossAxisAlignment.start,
                             children: [
@@ -847,6 +1036,10 @@ class PdfService {
                                 label: 'Status',
                                 value: '',
                                 customValueWidget: _buildStatusBadge(order.paymentStatus),
+                              ),
+                              _buildDetailRow(
+                                label: 'Inv. Date',
+                                value: _formatInvoiceDate(order.orderDate),
                               ),
                             ],
                           ),
@@ -857,241 +1050,455 @@ class PdfService {
                 ),
               ],
             ),
-            pw.SizedBox(height: 12),
+            pw.SizedBox(height: 14),
 
-            // 3. Optical Prescription Table (OD/OS) — only in Invoice 1 (Detailed)
-            if (includePrescription) ...[
-              _buildSectionHeaderBanner('OPTICAL PRESCRIPTION'),
-              pw.Table(
-                border: pw.TableBorder.all(color: _grayBorder, width: 0.5),
-                columnWidths: hasPd
-                    ? const {
-                        0: pw.FlexColumnWidth(3.0),
-                        1: pw.FlexColumnWidth(1.8),
-                        2: pw.FlexColumnWidth(1.8),
-                        3: pw.FlexColumnWidth(1.8),
-                        4: pw.FlexColumnWidth(1.8),
-                        5: pw.FlexColumnWidth(1.8),
-                      }
-                    : const {
-                        0: pw.FlexColumnWidth(3.2),
-                        1: pw.FlexColumnWidth(2.0),
-                        2: pw.FlexColumnWidth(2.0),
-                        3: pw.FlexColumnWidth(2.0),
-                        4: pw.FlexColumnWidth(2.0),
-                      },
+            // 3. Purchased Items Table (7 Columns: #, Item Description, Category, Qty, Price, Discount, Final Price)
+            pw.Container(
+              decoration: pw.BoxDecoration(
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                border: pw.Border.all(color: _lightBlueBorder, width: 0.7),
+              ),
+              child: pw.Column(
                 children: [
-                  pw.TableRow(
-                    decoration: pw.BoxDecoration(color: _tableHeaderBg),
+                  _buildSectionHeaderBanner('PURCHASED ITEMS'),
+                  pw.Table(
+                    border: pw.TableBorder(
+                      horizontalInside: pw.BorderSide(color: _grayBorder, width: 0.5),
+                      verticalInside: pw.BorderSide(color: _grayBorder, width: 0.4),
+                    ),
+                    columnWidths: const {
+                      0: pw.FixedColumnWidth(24),    // #
+                      1: pw.FlexColumnWidth(3.4),    // Item Description
+                      2: pw.FlexColumnWidth(1.3),    // Category
+                      3: pw.FixedColumnWidth(30),    // Qty
+                      4: pw.FlexColumnWidth(1.7),    // Price (Original)
+                      5: pw.FlexColumnWidth(1.7),    // Discount
+                      6: pw.FlexColumnWidth(1.8),    // Final Price
+                    },
                     children: [
-                      _buildTableCell('Eye (OD/OS)', isHeader: true, align: pw.TextAlign.center),
-                      _buildTableCell('SPH', isHeader: true, align: pw.TextAlign.center),
-                      _buildTableCell('CYL', isHeader: true, align: pw.TextAlign.center),
-                      _buildTableCell('AXIS', isHeader: true, align: pw.TextAlign.center),
-                      _buildTableCell('ADD', isHeader: true, align: pw.TextAlign.center),
-                      if (hasPd) _buildTableCell('PD', isHeader: true, align: pw.TextAlign.center),
-                    ],
-                  ),
-                  pw.TableRow(
-                    children: [
-                      _buildTableCell('Right Eye (OD)', align: pw.TextAlign.left),
-                      _buildTableCell(_formatOpticalPower(order.prescription!.rightEye.sph), align: pw.TextAlign.center),
-                      _buildTableCell(_formatOpticalPower(order.prescription!.rightEye.cyl), align: pw.TextAlign.center),
-                      _buildTableCell(_formatAxis(order.prescription!.rightEye.axis), align: pw.TextAlign.center),
-                      _buildTableCell(_formatOpticalPower(order.prescription!.rightEye.add), align: pw.TextAlign.center),
-                      if (hasPd) _buildTableCell(_formatOptionalValue(order.prescription!.rightEye.pd), align: pw.TextAlign.center),
-                    ],
-                  ),
-                  pw.TableRow(
-                    children: [
-                      _buildTableCell('Left Eye (OS)', align: pw.TextAlign.left),
-                      _buildTableCell(_formatOpticalPower(order.prescription!.leftEye.sph), align: pw.TextAlign.center),
-                      _buildTableCell(_formatOpticalPower(order.prescription!.leftEye.cyl), align: pw.TextAlign.center),
-                      _buildTableCell(_formatAxis(order.prescription!.leftEye.axis), align: pw.TextAlign.center),
-                      _buildTableCell(_formatOpticalPower(order.prescription!.leftEye.add), align: pw.TextAlign.center),
-                      if (hasPd) _buildTableCell(_formatOptionalValue(order.prescription!.leftEye.pd), align: pw.TextAlign.center),
+                      // Table Column Headers
+                      pw.TableRow(
+                        decoration: pw.BoxDecoration(color: _lightBlueSurface),
+                        children: [
+                          _buildTableCell('#', isHeader: true, align: pw.TextAlign.center, fontSize: 7.5),
+                          _buildTableCell('Item Description', isHeader: true, align: pw.TextAlign.left, fontSize: 7.5),
+                          _buildTableCell('Category', isHeader: true, align: pw.TextAlign.center, fontSize: 7.5),
+                          _buildTableCell('Qty', isHeader: true, align: pw.TextAlign.center, fontSize: 7.5),
+                          _buildTableCell('Price', isHeader: true, align: pw.TextAlign.right, fontSize: 7.5),
+                          _buildTableCell('Discount', isHeader: true, align: pw.TextAlign.right, fontSize: 7.5),
+                          _buildTableCell('Final Price', isHeader: true, align: pw.TextAlign.right, fontSize: 7.5),
+                        ],
+                      ),
+                      // Item Rows
+                      ...List.generate(displayItems.length, (index) {
+                        final item = displayItems[index];
+                        final isAlt = index % 2 == 1;
+                        return pw.TableRow(
+                          decoration: pw.BoxDecoration(color: isAlt ? _rowAltBg : PdfColors.white),
+                          children: [
+                            _buildTableCell('${index + 1}', align: pw.TextAlign.center, fontSize: 7.8, textColor: _textMuted),
+                            _buildTableCell(_sanitizePdfText(item.title), isBold: true, align: pw.TextAlign.left, fontSize: 8.0),
+                            pw.Padding(
+                              padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 5.5),
+                              child: pw.Center(
+                                child: pw.Container(
+                                  padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                  decoration: pw.BoxDecoration(
+                                    color: _lightBlueSurface,
+                                    borderRadius: const pw.BorderRadius.all(pw.Radius.circular(3)),
+                                  ),
+                                  child: pw.Text(
+                                    item.category,
+                                    style: pw.TextStyle(
+                                      fontSize: 6.8,
+                                      fontWeight: pw.FontWeight.bold,
+                                      color: _royalBlue,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            _buildTableCell('${item.quantity}', align: pw.TextAlign.center, fontSize: 7.8),
+                            _buildPriceCell(item.originalPrice, color: _textSecondary, fontSize: 7.8),
+                            item.discountAmount > 0
+                                ? _buildPriceCell(
+                                    item.discountAmount,
+                                    isNegative: true,
+                                    color: _badgePaidText,
+                                    fontWeight: pw.FontWeight.bold,
+                                    fontSize: 7.6,
+                                    subLabel: item.discountLabel,
+                                  )
+                                : _buildTableCell('-', align: pw.TextAlign.right, fontSize: 7.8, textColor: _textMuted),
+                            _buildPriceCell(
+                              item.finalPrice,
+                              color: _navyPrimary,
+                              fontWeight: pw.FontWeight.bold,
+                              fontSize: 8.0,
+                            ),
+                          ],
+                        );
+                      }),
+                      // Totals Footer Row
+                      pw.TableRow(
+                        decoration: pw.BoxDecoration(
+                          color: _totalsRowBg,
+                          borderRadius: const pw.BorderRadius.only(
+                            bottomLeft: pw.Radius.circular(5.5),
+                            bottomRight: pw.Radius.circular(5.5),
+                          ),
+                        ),
+                        children: [
+                          _buildTableCell('', fontSize: 7.5),
+                          _buildTableCell('ITEMS TOTAL', isBold: true, fontSize: 7.6, textColor: _navyPrimary),
+                          _buildTableCell('', fontSize: 7.5),
+                          _buildTableCell(
+                            '${displayItems.fold<int>(0, (s, i) => s + i.quantity)}',
+                            isBold: true,
+                            align: pw.TextAlign.center,
+                            fontSize: 7.6,
+                            textColor: _navyPrimary,
+                          ),
+                          _buildPriceCell(
+                            tableTotalOriginal,
+                            color: _navyPrimary,
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 7.8,
+                          ),
+                          tableTotalDiscount > 0
+                              ? _buildPriceCell(
+                                  tableTotalDiscount,
+                                  isNegative: true,
+                                  color: _badgePaidText,
+                                  fontWeight: pw.FontWeight.bold,
+                                  fontSize: 7.8,
+                                )
+                              : _buildTableCell('-', align: pw.TextAlign.right, fontSize: 7.8, textColor: _textMuted),
+                          _buildPriceCell(
+                            tableTotalFinal,
+                            color: _navyPrimary,
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 8.2,
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ],
               ),
-              pw.SizedBox(height: 12),
-            ],
+            ),
+            pw.SizedBox(height: 14),
 
-            // 4. Purchased Items Table (4 Columns: #, Item Description, Category, Qty)
-            _buildSectionHeaderBanner('PURCHASED ITEMS'),
-            pw.Table(
-              border: pw.TableBorder.all(color: _grayBorder, width: 0.5),
-              columnWidths: const {
-                0: pw.FixedColumnWidth(30),
-                1: pw.FlexColumnWidth(5.0),
-                2: pw.FlexColumnWidth(2.5),
-                3: pw.FixedColumnWidth(40),
-              },
-              children: [
-                pw.TableRow(
-                  decoration: pw.BoxDecoration(color: _tableHeaderBg),
+            // 4. Optical Prescription (OD / OS) — ONLY shown when values exist & Detailed template selected
+            if (includePrescription) ...[
+              pw.Container(
+                decoration: pw.BoxDecoration(
+                  borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                  border: pw.Border.all(color: _lightBlueBorder, width: 0.7),
+                ),
+                child: pw.Column(
                   children: [
-                    _buildTableCell('#', isHeader: true, align: pw.TextAlign.center),
-                    _buildTableCell('Item Description', isHeader: true, align: pw.TextAlign.left),
-                    _buildTableCell('Category', isHeader: true, align: pw.TextAlign.left),
-                    _buildTableCell('Qty', isHeader: true, align: pw.TextAlign.center),
+                    _buildSectionHeaderBanner('OPTICAL PRESCRIPTION (Rx)', royalAccent: true),
+                    pw.Table(
+                      border: pw.TableBorder(
+                        horizontalInside: pw.BorderSide(color: _grayBorder, width: 0.5),
+                        verticalInside: pw.BorderSide(color: _grayBorder, width: 0.5),
+                      ),
+                      columnWidths: hasPd
+                          ? const {
+                              0: pw.FlexColumnWidth(2.8),
+                              1: pw.FlexColumnWidth(1.6),
+                              2: pw.FlexColumnWidth(1.6),
+                              3: pw.FlexColumnWidth(1.6),
+                              4: pw.FlexColumnWidth(1.6),
+                              5: pw.FlexColumnWidth(1.5),
+                            }
+                          : const {
+                              0: pw.FlexColumnWidth(3.0),
+                              1: pw.FlexColumnWidth(1.9),
+                              2: pw.FlexColumnWidth(1.9),
+                              3: pw.FlexColumnWidth(1.9),
+                              4: pw.FlexColumnWidth(1.9),
+                            },
+                      children: [
+                        pw.TableRow(
+                          decoration: pw.BoxDecoration(color: _lightBlueSurface),
+                          children: [
+                            _buildTableCell('Eye', isHeader: true, align: pw.TextAlign.left, fontSize: 7.5),
+                            _buildTableCell('SPH', isHeader: true, align: pw.TextAlign.center, fontSize: 7.5),
+                            _buildTableCell('CYL', isHeader: true, align: pw.TextAlign.center, fontSize: 7.5),
+                            _buildTableCell('AXIS', isHeader: true, align: pw.TextAlign.center, fontSize: 7.5),
+                            _buildTableCell('ADD', isHeader: true, align: pw.TextAlign.center, fontSize: 7.5),
+                            if (hasPd) _buildTableCell('PD', isHeader: true, align: pw.TextAlign.center, fontSize: 7.5),
+                          ],
+                        ),
+                        pw.TableRow(
+                          decoration: const pw.BoxDecoration(color: PdfColors.white),
+                          children: [
+                            _buildTableCell('Right Eye (OD)', isBold: true, align: pw.TextAlign.left, fontSize: 8, textColor: _navyPrimary),
+                            _buildTableCell(_formatOpticalPower(order.prescription!.rightEye.sph), align: pw.TextAlign.center, fontSize: 8),
+                            _buildTableCell(_formatOpticalPower(order.prescription!.rightEye.cyl), align: pw.TextAlign.center, fontSize: 8),
+                            _buildTableCell(_formatAxis(order.prescription!.rightEye.axis), align: pw.TextAlign.center, fontSize: 8),
+                            _buildTableCell(_formatOpticalPower(order.prescription!.rightEye.add), align: pw.TextAlign.center, fontSize: 8),
+                            if (hasPd) _buildTableCell(_formatOptionalValue(order.prescription!.rightEye.pd), align: pw.TextAlign.center, fontSize: 8),
+                          ],
+                        ),
+                        pw.TableRow(
+                          decoration: pw.BoxDecoration(color: _rowAltBg),
+                          children: [
+                            _buildTableCell('Left Eye (OS)', isBold: true, align: pw.TextAlign.left, fontSize: 8, textColor: _royalBlue),
+                            _buildTableCell(_formatOpticalPower(order.prescription!.leftEye.sph), align: pw.TextAlign.center, fontSize: 8),
+                            _buildTableCell(_formatOpticalPower(order.prescription!.leftEye.cyl), align: pw.TextAlign.center, fontSize: 8),
+                            _buildTableCell(_formatAxis(order.prescription!.leftEye.axis), align: pw.TextAlign.center, fontSize: 8),
+                            _buildTableCell(_formatOpticalPower(order.prescription!.leftEye.add), align: pw.TextAlign.center, fontSize: 8),
+                            if (hasPd) _buildTableCell(_formatOptionalValue(order.prescription!.leftEye.pd), align: pw.TextAlign.center, fontSize: 8),
+                          ],
+                        ),
+                      ],
+                    ),
                   ],
                 ),
-                ...List.generate(displayItems.length, (index) {
-                  final item = displayItems[index];
-                  return pw.TableRow(
-                    children: [
-                      _buildTableCell('${index + 1}', align: pw.TextAlign.center),
-                      _buildTableCell(item.title, align: pw.TextAlign.left),
-                      _buildTableCell(item.category, align: pw.TextAlign.left),
-                      _buildTableCell('${item.quantity}', align: pw.TextAlign.center),
-                    ],
-                  );
-                }),
-              ],
-            ),
-            pw.SizedBox(height: 12),
+              ),
+              pw.SizedBox(height: 14),
+            ],
 
-            // 5. Invoice Totals and Payment Summary Card
+            // 5. Price Summary Card (Right-aligned) & Terms / Signature Section
             pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.end,
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               children: [
+                // Left: Terms & Conditions + Branding
+                pw.Expanded(
+                  flex: 6,
+                  child: pw.Container(
+                    padding: const pw.EdgeInsets.all(10),
+                    decoration: pw.BoxDecoration(
+                      color: _rowAltBg,
+                      borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                      border: pw.Border.all(color: _grayBorder, width: 0.6),
+                    ),
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          'TERMS & CONDITIONS',
+                          style: pw.TextStyle(
+                            fontSize: 7.5,
+                            fontWeight: pw.FontWeight.bold,
+                            color: _navyPrimary,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        pw.SizedBox(height: 4),
+                        if (shop.invoiceTerms.trim().isNotEmpty) ...[
+                          ..._sanitizePdfText(shop.invoiceTerms.trim()).split('\n').map(
+                                (line) => pw.Padding(
+                                  padding: const pw.EdgeInsets.only(bottom: 2),
+                                  child: pw.Text(
+                                    line.trim(),
+                                    style: pw.TextStyle(fontSize: 7.2, color: _textSecondary),
+                                  ),
+                                ),
+                              ),
+                        ] else ...[
+                          pw.Text(
+                            '1. Goods once sold will not be taken back or exchanged.',
+                            style: pw.TextStyle(fontSize: 7.2, color: _textSecondary),
+                          ),
+                          pw.SizedBox(height: 2),
+                          pw.Text(
+                            '2. Please verify prescription & frame fit before leaving.',
+                            style: pw.TextStyle(fontSize: 7.2, color: _textSecondary),
+                          ),
+                          pw.SizedBox(height: 2),
+                          pw.Text(
+                            '3. Subject to local jurisdiction only.',
+                            style: pw.TextStyle(fontSize: 7.2, color: _textSecondary),
+                          ),
+                        ],
+                        if (summaryDiscount > 0) ...[
+                          pw.SizedBox(height: 6),
+                          pw.Container(
+                            padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                            decoration: pw.BoxDecoration(
+                              color: _badgePaidBg,
+                              borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+                              border: pw.Border.all(color: _successGreen, width: 0.5),
+                            ),
+                            child: pw.Row(
+                              mainAxisSize: pw.MainAxisSize.min,
+                              children: [
+                                pw.Text(
+                                  'You saved ',
+                                  style: pw.TextStyle(
+                                    fontSize: 7.2,
+                                    fontWeight: pw.FontWeight.bold,
+                                    color: _badgePaidText,
+                                  ),
+                                ),
+                                _formatPrice(
+                                  summaryDiscount,
+                                  fontSize: 7.2,
+                                  fontWeight: pw.FontWeight.bold,
+                                  color: _badgePaidText,
+                                ),
+                                pw.Text(
+                                  ' on this bill!',
+                                  style: pw.TextStyle(
+                                    fontSize: 7.2,
+                                    fontWeight: pw.FontWeight.bold,
+                                    color: _badgePaidText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                pw.SizedBox(width: 14),
+                // Right: Price Summary Card
                 pw.Container(
-                  width: 240,
-                  padding: const pw.EdgeInsets.all(8),
+                  width: 225,
                   decoration: pw.BoxDecoration(
-                    borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
-                    border: pw.Border.all(color: _grayBorder, width: 0.5),
+                    color: PdfColors.white,
+                    borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                    border: pw.Border.all(color: _lightBlueBorder, width: 0.8),
                   ),
                   child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                     children: [
-                      _buildTotalLine(label: 'Subtotal:', amount: order.grossSubtotal),
-                      _buildTotalLine(label: 'Discount:', amount: order.discount, isNegative: true),
-                      _buildTotalLine(
-                        label: 'GST (${shop.defaultGstRate.toStringAsFixed(0)}%):',
-                        amount: order.taxAmount,
-                      ),
-                      pw.Container(
-                        width: double.infinity,
-                        margin: const pw.EdgeInsets.symmetric(vertical: 4),
-                        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                        decoration: pw.BoxDecoration(
-                          color: _lightBlueHeaderBg,
-                          borderRadius: const pw.BorderRadius.all(pw.Radius.circular(3)),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.fromLTRB(11, 9, 11, 4),
+                        child: pw.Column(
+                          children: [
+                            _buildTotalLine(label: 'Subtotal', amount: summarySubtotal, fontSize: 8.2),
+                            _buildTotalLine(
+                              label: 'Total Discount',
+                              amount: summaryDiscount,
+                              isNegative: summaryDiscount > 0,
+                              labelColor: summaryDiscount > 0 ? _badgePaidText : _textSecondary,
+                              amountColor: summaryDiscount > 0 ? _badgePaidText : _textPrimary,
+                              isBold: summaryDiscount > 0,
+                              fontSize: 8.2,
+                            ),
+                            _buildTotalLine(
+                              label: order.taxAmount > 0
+                                  ? 'GST (${effectiveGstRate.toStringAsFixed(0)}%)'
+                                  : 'GST (0%)',
+                              amount: order.taxAmount,
+                              fontSize: 8.2,
+                            ),
+                          ],
                         ),
+                      ),
+                      // Highlighted Total Amount Banner (Deep Navy Blue #082B68)
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                        color: _navyPrimary,
                         child: pw.Row(
                           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                           crossAxisAlignment: pw.CrossAxisAlignment.center,
                           children: [
                             pw.Text(
-                              'TOTAL AMOUNT:',
+                              'TOTAL AMOUNT',
                               style: pw.TextStyle(
-                                fontSize: 9.5,
+                                fontSize: 9,
                                 fontWeight: pw.FontWeight.bold,
-                                color: _navyHeading,
+                                color: PdfColors.white,
+                                letterSpacing: 0.5,
                               ),
                             ),
                             _formatPrice(
                               order.netTotal,
-                              fontSize: 10.5,
+                              fontSize: 11,
                               fontWeight: pw.FontWeight.bold,
-                              color: _navyHeading,
+                              color: PdfColors.white,
                             ),
                           ],
                         ),
                       ),
-                      _buildTotalLine(label: 'Amount Paid:', amount: order.paidAmount),
-                      if (order.remainingAmount > 0)
-                        _buildTotalLine(
-                          label: 'Balance Due:',
-                          amount: order.remainingAmount,
-                          isBold: true,
-                          labelColor: PdfColor.fromHex('#991B1B'),
-                          amountColor: PdfColor.fromHex('#991B1B'),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.fromLTRB(11, 6, 11, 9),
+                        child: pw.Column(
+                          children: [
+                            _buildTotalLine(
+                              label: 'Amount Paid',
+                              amount: order.paidAmount,
+                              amountColor: _badgePaidText,
+                              isBold: true,
+                              fontSize: 8.2,
+                            ),
+                            _buildTotalLine(
+                              label: 'Balance Due',
+                              amount: order.remainingAmount,
+                              isBold: true,
+                              labelColor: order.remainingAmount > 0 ? _statusUnpaidText : _badgePaidText,
+                              amountColor: order.remainingAmount > 0 ? _statusUnpaidText : _badgePaidText,
+                              fontSize: 8.4,
+                            ),
+                          ],
                         ),
+                      ),
                     ],
                   ),
                 ),
               ],
             ),
-            pw.SizedBox(height: 14),
+            pw.SizedBox(height: 18),
 
-            // 6. Divider, Terms & Conditions & Authorized Signature
-            pw.Divider(color: _grayBorder, thickness: 0.5),
-            pw.SizedBox(height: 8),
+            // 6. Signature Row
             pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
-                // Left: Terms & Conditions
-                pw.Expanded(
-                  flex: 6,
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        'Terms & Conditions:',
-                        style: pw.TextStyle(
-                          fontSize: 8,
-                          fontWeight: pw.FontWeight.bold,
-                          color: _navyHeading,
-                        ),
-                      ),
-                      pw.SizedBox(height: 3),
-                      if (shop.invoiceTerms.trim().isNotEmpty) ...[
-                        ..._sanitizePdfText(shop.invoiceTerms.trim()).split('\n').map((line) => pw.Padding(
-                              padding: const pw.EdgeInsets.only(bottom: 1.5),
-                              child: pw.Text(
-                                line.trim(),
-                                style: pw.TextStyle(fontSize: 7.5, color: _textSecondary),
-                              ),
-                            )),
-                      ] else ...[
-                        pw.Text(
-                          '1. Goods once sold will not be taken back.',
-                          style: pw.TextStyle(fontSize: 7.5, color: _textSecondary),
-                        ),
-                        pw.SizedBox(height: 1.5),
-                        pw.Text(
-                          '2. Please collect your prescription before leaving.',
-                          style: pw.TextStyle(fontSize: 7.5, color: _textSecondary),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                pw.SizedBox(width: 20),
-                // Right: Authorized Signature
                 pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.center,
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Text(
-                      '---------------------------------',
-                      style: pw.TextStyle(fontSize: 8, color: _textSecondary),
-                    ),
-                    pw.SizedBox(height: 3),
-                    pw.Text(
-                      'Authorized Signature',
+                      'Thank You for Your Business!',
                       style: pw.TextStyle(
-                        fontSize: 7.5,
-                        color: _textSecondary,
+                        fontSize: 9.5,
+                        fontWeight: pw.FontWeight.bold,
+                        color: _navyPrimary,
                       ),
-                      textAlign: pw.TextAlign.center,
+                    ),
+                    pw.SizedBox(height: 2),
+                    pw.Text(
+                      '$resolvedShopName${shop.phone.trim().isNotEmpty ? '  |  ${shop.phone.trim()}' : ''}',
+                      style: pw.TextStyle(fontSize: 7.5, color: _textMuted),
                     ),
                   ],
                 ),
+                pw.Container(
+                  width: 165,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                    children: [
+                      pw.Text(
+                        'For $resolvedShopName',
+                        style: pw.TextStyle(
+                          fontSize: 7.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: _navyPrimary,
+                        ),
+                        textAlign: pw.TextAlign.center,
+                      ),
+                      pw.SizedBox(height: 24),
+                      pw.Container(height: 0.7, width: 150, color: _navyPrimary),
+                      pw.SizedBox(height: 3),
+                      pw.Text(
+                        'Authorized Signature',
+                        style: pw.TextStyle(fontSize: 7.5, color: _textSecondary),
+                        textAlign: pw.TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
-            if (shop.invoiceFooter.trim().isNotEmpty) ...[
-              pw.SizedBox(height: 8),
-              pw.Center(
-                child: pw.Text(
-                  _sanitizePdfText(shop.invoiceFooter.trim()),
-                  style: pw.TextStyle(fontSize: 7, color: _textSecondary),
-                ),
-              ),
-            ],
           ];
         },
       ),

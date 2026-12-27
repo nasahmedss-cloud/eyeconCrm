@@ -219,6 +219,11 @@ class OrderItemModel {
   final String category;
   final double price;
   final int quantity;
+  final String discountType; // 'amount' or 'percent'
+  final double discountValue;
+  final double discountAmount;
+  final double? finalPrice;
+  final String? productId;
 
   OrderItemModel({
     required this.id,
@@ -226,17 +231,82 @@ class OrderItemModel {
     required this.category,
     required this.price,
     this.quantity = 1,
-  });
+    this.discountType = 'amount',
+    this.discountValue = 0.0,
+    double? discountAmount,
+    this.finalPrice,
+    this.productId,
+  }) : discountAmount = discountAmount ??
+            _computeDiscountAmount(
+              price * quantity,
+              discountType,
+              discountValue,
+            );
 
+  static double _computeDiscountAmount(
+    double lineGross,
+    String discountType,
+    double discountValue,
+  ) {
+    if (lineGross <= 0 || discountValue <= 0) return 0.0;
+    if (discountType == 'percent' || discountType == 'percentage') {
+      final pct = discountValue.clamp(0.0, 100.0);
+      return double.parse((lineGross * (pct / 100.0)).toStringAsFixed(2));
+    }
+    return discountValue.clamp(0.0, lineGross);
+  }
+
+  /// Original gross line price before discount (`price * quantity`).
   double get totalPrice => price * quantity;
 
+  bool get isPercentDiscount =>
+      discountType == 'percent' || discountType == 'percentage';
+
+  /// Effective discount amount in INR clamped to [0, totalPrice].
+  double get effectiveDiscountAmount {
+    if (discountAmount > 0) {
+      return discountAmount.clamp(0.0, totalPrice);
+    }
+    return _computeDiscountAmount(totalPrice, discountType, discountValue);
+  }
+
+  /// Final selling price after applying this item's individual discount.
+  double get effectiveFinalPrice {
+    if (finalPrice != null) {
+      return finalPrice!.clamp(0.0, double.infinity);
+    }
+    return (totalPrice - effectiveDiscountAmount).clamp(0.0, double.infinity);
+  }
+
   factory OrderItemModel.fromJson(Map<String, dynamic> json) {
+    final parsedPrice = (json['price'] as num?)?.toDouble() ?? 0.0;
+    final parsedQty = (json['quantity'] as num?)?.toInt() ?? 1;
+    final rawType = (json['discountType'] as String? ?? 'amount').toLowerCase();
+    final normalizedType =
+        (rawType == 'percent' || rawType == 'percentage') ? 'percent' : 'amount';
+    final parsedDiscountValue = (json['discountValue'] as num?)?.toDouble() ?? 0.0;
+    final parsedDiscountAmount = json['discountAmount'] != null
+        ? (json['discountAmount'] as num).toDouble()
+        : null;
+    final parsedFinalPrice = json['finalPrice'] != null
+        ? (json['finalPrice'] as num).toDouble()
+        : null;
+    final parsedProductId = json['productId'] is Map
+        ? ((json['productId'] as Map)['_id'] ?? (json['productId'] as Map)['id'])
+            ?.toString()
+        : json['productId']?.toString();
+
     return OrderItemModel(
       id: json['id'] as String? ?? json['_id'] as String? ?? '',
       title: json['title'] as String? ?? json['name'] as String? ?? '',
       category: json['category'] as String? ?? 'General',
-      price: (json['price'] as num?)?.toDouble() ?? 0.0,
-      quantity: (json['quantity'] as num?)?.toInt() ?? 1,
+      price: parsedPrice,
+      quantity: parsedQty,
+      discountType: normalizedType,
+      discountValue: parsedDiscountValue,
+      discountAmount: parsedDiscountAmount,
+      finalPrice: parsedFinalPrice,
+      productId: parsedProductId,
     );
   }
 
@@ -245,7 +315,12 @@ class OrderItemModel {
         'category': category,
         'price': price,
         'quantity': quantity,
+        'discountType': discountType,
+        'discountValue': discountValue,
+        'discountAmount': effectiveDiscountAmount,
+        'finalPrice': effectiveFinalPrice,
         'totalPrice': totalPrice,
+        if (productId != null && productId!.isNotEmpty) 'productId': productId,
       };
 }
 
@@ -339,6 +414,47 @@ class OrderModel {
       paymentStatus == PaymentStatus.refundPending ||
       pendingRefundAmount > 0 ||
       (cancellation?.isRefundPending ?? false);
+
+  /// True only if at least one OD/OS optical value is actually recorded.
+  bool get hasPrescriptionValues {
+    final rx = prescription;
+    if (rx == null) return false;
+    bool hasVal(String s) {
+      final t = s.trim();
+      return t.isNotEmpty && t != '-' && t != '—';
+    }
+    return hasVal(rx.rightEye.sph) ||
+        hasVal(rx.rightEye.cyl) ||
+        hasVal(rx.rightEye.axis) ||
+        hasVal(rx.rightEye.add) ||
+        hasVal(rx.leftEye.sph) ||
+        hasVal(rx.leftEye.cyl) ||
+        hasVal(rx.leftEye.axis) ||
+        hasVal(rx.leftEye.add);
+  }
+
+  /// Sum of original prices across all items (falls back to grossSubtotal).
+  double get totalItemOriginalPrice {
+    if (items.isEmpty) return grossSubtotal;
+    final sum = items.fold<double>(0.0, (acc, it) => acc + it.totalPrice);
+    return sum > 0 ? sum : grossSubtotal;
+  }
+
+  /// Sum of individual item discounts (falls back to order-level discount).
+  double get totalItemDiscount {
+    if (items.isEmpty) return discount;
+    final itemSum = items.fold<double>(
+      0.0,
+      (acc, it) => acc + it.effectiveDiscountAmount,
+    );
+    return itemSum > 0 ? itemSum : discount;
+  }
+
+  /// Final total across items after per-item discounts.
+  double get totalItemFinalPrice {
+    if (items.isEmpty) return (grossSubtotal - discount).clamp(0.0, double.infinity);
+    return items.fold<double>(0.0, (acc, it) => acc + it.effectiveFinalPrice);
+  }
 
   String get orderStatusText {
     switch (status) {

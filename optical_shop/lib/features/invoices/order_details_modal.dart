@@ -1041,10 +1041,84 @@ class _OrderDetailsModalState extends ConsumerState<OrderDetailsModal> {
 
                       const SizedBox(height: AppSpacing.md),
 
-                      // Items List
+                      // Items List (shows individual original price, discount & final price)
                       const Text('PURCHASED ITEMS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.secondaryText)),
                       const SizedBox(height: AppSpacing.xs),
-                      if (_currentOrder.frameName.isNotEmpty || _currentOrder.lensName.isNotEmpty) ...[
+                      if (_currentOrder.items.isNotEmpty) ...[
+                        ..._currentOrder.items.map((it) {
+                          final disc = it.effectiveDiscountAmount;
+                          final finalAmt = it.effectiveFinalPrice;
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: AppSpacing.borderRadiusSm,
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  it.category.toLowerCase() == 'lens'
+                                      ? Icons.lens_outlined
+                                      : Icons.remove_red_eye_outlined,
+                                  size: 18,
+                                  color: const Color(0xFF1765D1),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        it.title,
+                                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primaryText),
+                                      ),
+                                      Text(
+                                        '${it.category}  •  Qty: ${it.quantity}  •  Price: ${RegionalFormatter.formatCurrency(it.totalPrice)}${disc > 0 ? '  •  Disc: -${RegionalFormatter.formatCurrency(disc)}${it.isPercentDiscount && it.discountValue > 0 ? ' (${it.discountValue.toStringAsFixed(it.discountValue == it.discountValue.roundToDouble() ? 0 : 1)}%)' : ''}' : ''}',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: disc > 0 ? const Color(0xFF22C55E) : AppColors.secondaryText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  RegionalFormatter.formatCurrency(finalAmt),
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.primaryText),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                        if (_currentOrder.discount > 0 || _currentOrder.taxAmount > 0) ...[
+                          const SizedBox(height: 4),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Subtotal: ${RegionalFormatter.formatCurrency(_currentOrder.grossSubtotal)}',
+                                  style: const TextStyle(fontSize: 11.5, color: AppColors.secondaryText),
+                                ),
+                                if (_currentOrder.discount > 0)
+                                  Text(
+                                    'Total Discount: -${RegionalFormatter.formatCurrency(_currentOrder.discount)}',
+                                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF22C55E)),
+                                  ),
+                                if (_currentOrder.taxAmount > 0)
+                                  Text(
+                                    'GST: ${RegionalFormatter.formatCurrency(_currentOrder.taxAmount)}',
+                                    style: const TextStyle(fontSize: 11.5, color: AppColors.secondaryText),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ] else if (_currentOrder.frameName.isNotEmpty || _currentOrder.lensName.isNotEmpty) ...[
                         if (_currentOrder.frameName.isNotEmpty)
                           ListTile(
                             dense: true,
@@ -1061,16 +1135,9 @@ class _OrderDetailsModalState extends ConsumerState<OrderDetailsModal> {
                             title: Text(_currentOrder.lensName, style: const TextStyle(fontSize: 13, color: AppColors.primaryText)),
                             subtitle: const Text('Lens Specification', style: TextStyle(fontSize: 11, color: AppColors.secondaryText)),
                           ),
-                      ] else ...[
-                        ..._currentOrder.items.map((it) => ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text('${it.title} (Qty: ${it.quantity})', style: const TextStyle(fontSize: 13, color: AppColors.primaryText)),
-                          trailing: Text(RegionalFormatter.formatCurrency(it.totalPrice), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.primaryText)),
-                        )),
                       ],
 
-                      if (_currentOrder.prescription != null) ...[
+                      if (_currentOrder.hasPrescriptionValues) ...[
                         const SizedBox(height: AppSpacing.md),
                         const Text('OPTICAL PRESCRIPTION', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.secondaryText)),
                         const SizedBox(height: AppSpacing.xs),

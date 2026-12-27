@@ -17,6 +17,50 @@ function escapeRegex(text) {
   return String(text).replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
 }
 
+function roundMoney(val) {
+  return Math.round((Number(val) || 0) * 100) / 100;
+}
+
+function computeLineItemPricing(unitPrice, quantity, item = {}) {
+  const safePrice = Math.max(0, roundMoney(unitPrice));
+  const safeQty = Math.max(1, parseInt(quantity, 10) || 1);
+  const lineGross = roundMoney(safePrice * safeQty);
+
+  const rawType = String(item.discountType || 'amount').toLowerCase();
+  const discountType = rawType === 'percent' || rawType === 'percentage' ? 'percent' : 'amount';
+
+  let discountValue = 0;
+  let discountAmount = 0;
+
+  if (discountType === 'percent') {
+    const rawPct = item.discountValue !== undefined && item.discountValue !== null
+      ? Number(item.discountValue)
+      : 0;
+    discountValue = Math.max(0, Math.min(100, isNaN(rawPct) ? 0 : roundMoney(rawPct)));
+    discountAmount = roundMoney(lineGross * (discountValue / 100));
+  } else {
+    const rawAmt = item.discountValue !== undefined && item.discountValue !== null
+      ? Number(item.discountValue)
+      : (item.discountAmount !== undefined && item.discountAmount !== null ? Number(item.discountAmount) : 0);
+    const safeAmt = Math.max(0, isNaN(rawAmt) ? 0 : roundMoney(rawAmt));
+    discountValue = Math.min(safeAmt, lineGross);
+    discountAmount = discountValue;
+  }
+
+  discountAmount = Math.max(0, Math.min(discountAmount, lineGross));
+  const finalPrice = roundMoney(Math.max(0, lineGross - discountAmount));
+
+  return {
+    price: safePrice,
+    quantity: safeQty,
+    lineGross,
+    discountType,
+    discountValue,
+    discountAmount,
+    finalPrice,
+  };
+}
+
 function formatLeanOrder(o) {
   const obj = { ...o, id: o._id };
   delete obj.__v;
@@ -125,6 +169,8 @@ export const orderController = {
         advancePaid,
         items,
         discount = 0,
+        applyGst = false,
+        taxRate: requestedTaxRate,
         paidAmount,
         paymentMethod = 'cash',
         deliveryDate,
@@ -250,6 +296,10 @@ export const orderController = {
 
       if (isSimpleBill) {
         // Build sanitizedItems
+        let itemizedGrossSum = 0;
+        let itemizedDiscountSum = 0;
+        let hasExplicitItemPricing = false;
+
         if (items && Array.isArray(items) && items.length > 0) {
           for (const item of items) {
             let prodId = item.productId || null;
@@ -274,13 +324,54 @@ export const orderController = {
                 if (l) prodId = l._id;
               }
             }
+            const hasPriceField = item.price !== undefined && item.price !== null && String(item.price).trim() !== '';
+            if (hasPriceField) {
+              hasExplicitItemPricing = true;
+            }
+            const pricing = computeLineItemPricing(
+              hasPriceField ? item.price : finalTotalCost,
+              item.quantity || 1,
+              item
+            );
+            itemizedGrossSum = roundMoney(itemizedGrossSum + pricing.lineGross);
+            itemizedDiscountSum = roundMoney(itemizedDiscountSum + pricing.discountAmount);
+
             sanitizedItems.push({
               title: String(item.title || 'Item').trim(),
               category: item.category || 'General',
-              price: Number(item.price || finalTotalCost),
-              quantity: Number(item.quantity || 1),
+              price: pricing.price,
+              quantity: pricing.quantity,
+              discountType: pricing.discountType,
+              discountValue: pricing.discountValue,
+              discountAmount: pricing.discountAmount,
+              finalPrice: pricing.finalPrice,
               productId: prodId,
             });
+          }
+
+          if (hasExplicitItemPricing && itemizedGrossSum > 0) {
+            calculatedSubtotal = itemizedGrossSum;
+            numDiscount = Math.min(calculatedSubtotal, Math.max(0, roundMoney(itemizedDiscountSum)));
+            const taxableAmount = roundMoney(Math.max(0, calculatedSubtotal - numDiscount));
+            if (applyGst) {
+              const effectiveRate =
+                requestedTaxRate !== undefined && requestedTaxRate !== null && Number(requestedTaxRate) >= 0
+                  ? Number(requestedTaxRate)
+                  : ((shop?.settings?.taxPercentage && Number(shop.settings.taxPercentage) > 0)
+                      ? Number(shop.settings.taxPercentage)
+                      : 18);
+              calculatedTax = roundMoney(taxableAmount * (effectiveRate / 100));
+            } else {
+              calculatedTax = 0;
+            }
+            netTotal = roundMoney(taxableAmount + calculatedTax);
+            finalTotalCost = netTotal;
+            if (finalAdvancePaid > finalTotalCost) {
+              throw AppError.badRequest('Advance Paid cannot exceed Total Cost.', 'ADVANCE_EXCEEDS_TOTAL');
+            }
+            finalBalanceDue = roundMoney(Math.max(0, finalTotalCost - finalAdvancePaid));
+            numPaid = finalAdvancePaid;
+            remainingAmount = finalBalanceDue;
           }
         } else {
           if (frameName && String(frameName).trim()) {
@@ -292,11 +383,16 @@ export const orderController = {
                 { sku: cleanFrame.toUpperCase() },
               ],
             });
+            const framePrice = (lensName && String(lensName).trim()) ? roundMoney(finalTotalCost / 2) : finalTotalCost;
             sanitizedItems.push({
               title: cleanFrame,
               category: 'Frame',
-              price: (lensName && String(lensName).trim()) ? Math.round(finalTotalCost / 2 * 100) / 100 : finalTotalCost,
+              price: framePrice,
               quantity: 1,
+              discountType: 'amount',
+              discountValue: 0,
+              discountAmount: 0,
+              finalPrice: framePrice,
               productId: matchedFrame ? matchedFrame._id : null,
             });
           }
@@ -309,11 +405,18 @@ export const orderController = {
                 { sku: cleanLens.toUpperCase() },
               ],
             });
+            const lensPrice = (frameName && String(frameName).trim())
+              ? roundMoney(finalTotalCost - roundMoney(finalTotalCost / 2))
+              : finalTotalCost;
             sanitizedItems.push({
               title: cleanLens,
               category: 'Lens',
-              price: (frameName && String(frameName).trim()) ? Math.round((finalTotalCost - Math.round(finalTotalCost / 2 * 100) / 100) * 100) / 100 : finalTotalCost,
+              price: lensPrice,
               quantity: 1,
+              discountType: 'amount',
+              discountValue: 0,
+              discountAmount: 0,
+              finalPrice: lensPrice,
               productId: matchedLens ? matchedLens._id : null,
             });
           }
@@ -323,6 +426,10 @@ export const orderController = {
               category: 'General',
               price: finalTotalCost,
               quantity: 1,
+              discountType: 'amount',
+              discountValue: 0,
+              discountAmount: 0,
+              finalPrice: finalTotalCost,
             });
           }
         }
@@ -427,14 +534,19 @@ export const orderController = {
             }
           }
 
-          const lineTotal = Math.round(itemPrice * qty * 100) / 100;
-          calculatedSubtotal = Math.round((calculatedSubtotal + lineTotal) * 100) / 100;
+          const pricing = computeLineItemPricing(itemPrice, qty, item);
+          calculatedSubtotal = roundMoney(calculatedSubtotal + pricing.lineGross);
+          numDiscount = roundMoney(numDiscount + pricing.discountAmount);
 
           sanitizedItems.push({
             title: String(item.title).trim(),
             category: item.category || 'Frame',
-            price: itemPrice,
-            quantity: qty,
+            price: pricing.price,
+            quantity: pricing.quantity,
+            discountType: pricing.discountType,
+            discountValue: pricing.discountValue,
+            discountAmount: pricing.discountAmount,
+            finalPrice: pricing.finalPrice,
             productId: prodId,
           });
         }
@@ -561,8 +673,8 @@ export const orderController = {
             customerPhone: customerPhone || customer.phone || '',
             customerAddress: customer.address || cleanAddress || '',
             customerEmail: customer.email || '',
-            frameName: frameName ? String(frameName).trim() : '',
-            lensName: lensName ? String(lensName).trim() : '',
+            frameName: frameName ? String(frameName).trim() : sanitizedItems.filter((i) => i.category === 'Frame').map((i) => i.title).join(', '),
+            lensName: lensName ? String(lensName).trim() : sanitizedItems.filter((i) => i.category === 'Lens').map((i) => i.title).join(', '),
             totalCost: finalTotalCost,
             advancePaid: finalAdvancePaid,
             balanceDue: finalBalanceDue,

@@ -12,6 +12,14 @@ const orderItemSchema = new mongoose.Schema(
     },
     price: { type: Number, required: true, min: 0 },
     quantity: { type: Number, default: 1, min: 1 },
+    discountType: {
+      type: String,
+      enum: ['amount', 'percent'],
+      default: 'amount',
+    },
+    discountValue: { type: Number, default: 0, min: 0 },
+    discountAmount: { type: Number, default: 0, min: 0 },
+    finalPrice: { type: Number, default: null, min: 0 },
     productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Frame', default: null },
   },
   { _id: true }
