@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io' as io;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -79,7 +80,7 @@ class PdfService {
             '${i.title}:${i.category}:${i.quantity}:${i.price}:${i.discountType}:${i.discountValue}:${i.effectiveDiscountAmount}:${i.effectiveFinalPrice}')
         .join(';');
     return [
-      'v3_premium_navy',
+      'v4_premium_navy_logo',
       template.name,
       shop.shopId,
       shop.shopName,
@@ -605,6 +606,93 @@ class PdfService {
     );
   }
 
+  static String _getShopInitials(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return 'OC';
+    final parts = trimmed.split(RegExp(r'\s+'));
+    if (parts.length >= 2 && parts[0].isNotEmpty && parts[1].isNotEmpty) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    }
+    return trimmed.substring(0, trimmed.length.clamp(1, 2)).toUpperCase();
+  }
+
+  static bool _isSupportedPdfImageBytes(Uint8List bytes) {
+    if (bytes.length < 4) return false;
+    // PNG magic bytes: 89 50 4E 47
+    final isPng = bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
+    // JPEG magic bytes: FF D8 FF
+    final isJpeg = bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+    return isPng || isJpeg;
+  }
+
+  static Future<pw.MemoryImage?> _loadLogoImage(ShopProfileModel shop) async {
+    Future<pw.MemoryImage?> tryLoadAsset(String assetPath) async {
+      try {
+        Uint8List? bytes = _logoBytesCache[assetPath];
+        if (bytes == null || bytes.isEmpty) {
+          final data = await rootBundle.load(assetPath);
+          bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+          if (bytes.isNotEmpty && _isSupportedPdfImageBytes(bytes)) {
+            _logoBytesCache[assetPath] = bytes;
+          }
+        }
+        if (bytes.isNotEmpty && _isSupportedPdfImageBytes(bytes)) {
+          return pw.MemoryImage(bytes);
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    // 1. Try custom uploaded shop logo (data URI, asset path, or remote URL)
+    if (shop.hasCustomLogo) {
+      final url = shop.resolvedLogoUrl;
+      final failedAt = _failedLogoUrls[url];
+      final skipFetch = failedAt != null &&
+          DateTime.now().difference(failedAt).inMinutes < 5;
+      if (!skipFetch) {
+        try {
+          if (url.startsWith('assets/')) {
+            final assetImg = await tryLoadAsset(url);
+            if (assetImg != null) return assetImg;
+          } else {
+            Uint8List? cachedLogoBytes = _logoBytesCache[url];
+            if (cachedLogoBytes == null || cachedLogoBytes.isEmpty) {
+              if (url.startsWith('data:image/')) {
+                final commaIdx = url.indexOf(',');
+                final base64Str = (commaIdx != -1 ? url.substring(commaIdx + 1) : url)
+                    .replaceAll(RegExp(r'\s+'), '');
+                cachedLogoBytes = base64Decode(base64Str);
+              } else if (url.startsWith('http://') || url.startsWith('https://')) {
+                final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 2));
+                if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+                  cachedLogoBytes = res.bodyBytes;
+                } else {
+                  _failedLogoUrls[url] = DateTime.now();
+                }
+              }
+              if (cachedLogoBytes != null &&
+                  cachedLogoBytes.isNotEmpty &&
+                  _isSupportedPdfImageBytes(cachedLogoBytes)) {
+                _logoBytesCache[url] = cachedLogoBytes;
+              }
+            }
+            if (cachedLogoBytes != null &&
+                cachedLogoBytes.isNotEmpty &&
+                _isSupportedPdfImageBytes(cachedLogoBytes)) {
+              return pw.MemoryImage(cachedLogoBytes);
+            }
+          }
+        } catch (_) {
+          // Remember failure briefly so subsequent PDF previews render immediately
+          _failedLogoUrls[url] = DateTime.now();
+        }
+      }
+    }
+
+    // 2. Fallback to bundled Opti CRM logo asset so invoice always shows a crisp logo
+    return tryLoadAsset('assets/images/opti_crm_logo.png');
+  }
+
   static Future<Uint8List> generateInvoicePdf({
     required ShopProfileModel shop,
     required OrderModel order,
@@ -614,42 +702,8 @@ class PdfService {
   }) async {
     final pdf = pw.Document(compress: compress);
 
-    // Load custom shop logo if available (using memory cache to avoid repeated HTTP fetches & base64 decodes)
-    pw.MemoryImage? logoImage;
-    if (shop.hasCustomLogo) {
-      final url = shop.resolvedLogoUrl;
-      final failedAt = _failedLogoUrls[url];
-      final skipFetch = failedAt != null &&
-          DateTime.now().difference(failedAt).inMinutes < 5;
-      if (!skipFetch) {
-        try {
-          Uint8List? cachedLogoBytes = _logoBytesCache[url];
-          if (cachedLogoBytes == null || cachedLogoBytes.isEmpty) {
-            if (url.startsWith('data:image/')) {
-              final commaIdx = url.indexOf(',');
-              final base64Str = commaIdx != -1 ? url.substring(commaIdx + 1) : url;
-              cachedLogoBytes = base64Decode(base64Str);
-            } else if (url.startsWith('http://') || url.startsWith('https://')) {
-              final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 2));
-              if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
-                cachedLogoBytes = res.bodyBytes;
-              } else {
-                _failedLogoUrls[url] = DateTime.now();
-              }
-            }
-            if (cachedLogoBytes != null && cachedLogoBytes.isNotEmpty) {
-              _logoBytesCache[url] = cachedLogoBytes;
-            }
-          }
-          if (cachedLogoBytes != null && cachedLogoBytes.isNotEmpty) {
-            logoImage = pw.MemoryImage(cachedLogoBytes);
-          }
-        } catch (_) {
-          // Remember failure briefly so subsequent PDF previews render immediately
-          _failedLogoUrls[url] = DateTime.now();
-        }
-      }
-    }
+    // Load custom shop logo, or fall back to default bundled logo asset
+    final pw.MemoryImage? logoImage = await _loadLogoImage(shop);
 
     // Resolve address
     final resolvedAddress = order.customerAddress.trim().isNotEmpty
@@ -858,6 +912,26 @@ class PdfService {
                             border: pw.Border.all(color: _lightBlueBorder, width: 0.8),
                           ),
                           child: pw.Image(logoImage, fit: pw.BoxFit.contain),
+                        )
+                      else
+                        pw.Container(
+                          width: 56,
+                          height: 56,
+                          margin: const pw.EdgeInsets.only(right: 12),
+                          decoration: pw.BoxDecoration(
+                            color: _navyPrimary,
+                            borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
+                          ),
+                          alignment: pw.Alignment.center,
+                          child: pw.Text(
+                            _getShopInitials(resolvedShopName),
+                            style: pw.TextStyle(
+                              fontSize: 18,
+                              fontWeight: pw.FontWeight.bold,
+                              color: PdfColors.white,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
                         ),
                       pw.Expanded(
                         child: pw.Column(
