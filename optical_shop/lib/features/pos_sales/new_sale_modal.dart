@@ -1442,7 +1442,7 @@ class _NewSaleModalState extends ConsumerState<NewSaleModal> {
                   Expanded(
                     child: Row(
                       children: [
-                        const ShopLogoView(width: 40, height: 32, fit: BoxFit.contain),
+                        const ShopLogoView(width: 64, height: 42, fit: BoxFit.contain),
                         const SizedBox(width: AppSpacing.md),
                         const Expanded(
                           child: Column(

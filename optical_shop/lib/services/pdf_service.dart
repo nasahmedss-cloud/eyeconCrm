@@ -80,7 +80,7 @@ class PdfService {
             '${i.title}:${i.category}:${i.quantity}:${i.price}:${i.discountType}:${i.discountValue}:${i.effectiveDiscountAmount}:${i.effectiveFinalPrice}')
         .join(';');
     return [
-      'v4_premium_navy_logo',
+      'v5_large_logo',
       template.name,
       shop.shopId,
       shop.shopName,
@@ -902,8 +902,8 @@ class PdfService {
                     children: [
                       if (logoImage != null)
                         pw.Container(
-                          width: 62,
-                          height: 62,
+                          width: 84,
+                          height: 56,
                           margin: const pw.EdgeInsets.only(right: 12),
                           padding: const pw.EdgeInsets.all(4),
                           decoration: pw.BoxDecoration(

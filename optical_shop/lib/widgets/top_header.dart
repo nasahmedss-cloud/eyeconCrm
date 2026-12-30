@@ -42,8 +42,8 @@ class TopHeader extends ConsumerWidget {
               visualDensity: VisualDensity.compact,
               onPressed: onOpenDrawer,
             ),
-            const SizedBox(width: 2),
-            const ShopLogoView(width: 32, height: 26, fit: BoxFit.contain),
+            const SizedBox(width: 4),
+            const ShopLogoView(width: 60, height: 36, fit: BoxFit.contain),
             const Spacer(),
             IconButton(
               icon: const Icon(Icons.search_rounded, color: AppColors.secondaryText, size: 22),

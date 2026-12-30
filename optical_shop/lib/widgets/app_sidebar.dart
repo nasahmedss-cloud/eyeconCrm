@@ -57,34 +57,36 @@ class AppSidebar extends ConsumerWidget {
         children: [
           // Branding Header
           Container(
-            padding: const EdgeInsets.all(AppSpacing.xl),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.lg),
             decoration: const BoxDecoration(
               border: Border(bottom: BorderSide(color: AppColors.border)),
             ),
             child: Row(
               children: [
                 ShopLogoView(
-                  width: 52,
-                  height: 32,
+                  width: 72,
+                  height: 46,
                   fit: BoxFit.contain,
                   preserveTransparency: true,
                   fallback: Image.asset(
                     AppConstants.defaultLogoAsset,
-                    width: 52,
-                    height: 32,
+                    width: 72,
+                    height: 46,
                     fit: BoxFit.contain,
                   ),
                 ),
-                const SizedBox(width: AppSpacing.md),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         shop.shopName,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.primaryText),
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, height: 1.2, color: AppColors.primaryText),
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      const SizedBox(height: 2),
                       const Text(
                         'Opti CRM',
                         style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
