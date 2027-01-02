@@ -661,7 +661,7 @@ class _AddStaffMemberDialogState extends State<_AddStaffMemberDialog> {
         _otpStatusIsWarning = !delivered;
         _otpStatusMessage = delivered
             ? '6-digit verification OTP sent to $email. Ask your staff/manager for the code.'
-            : 'Email domain verified, but email delivery (Resend / Gmail SMTP) is not configured in backend/.env yet (set RESEND_API_KEY or SMTP credentials; check backend console log in dev mode).';
+            : 'Email domain verified, but email delivery (Brevo / Gmail SMTP) is not configured yet (set BREVO_API_KEY and BREVO_FROM in Render environment variables).';
       });
     } on ApiException catch (e) {
       if (!mounted) return;

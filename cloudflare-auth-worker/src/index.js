@@ -248,21 +248,29 @@ async function handleD1Auth(request, env, pathname) {
         .bind(crypto.randomUUID(), user.id, email, otpHash, expiresAt, now.toISOString())
         .run();
 
-      // Optional: dispatch email via configured HTTP SMTP/email relay if set in Worker secrets
-      if (env.RESEND_API_KEY) {
-        await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${env.RESEND_API_KEY}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            from: env.SMTP_FROM || 'OptiManager <onboarding@resend.dev>',
-            to: [email],
-            subject: `${otp} is your OptiManager password reset code`,
-            text: `Your OptiManager password reset code is: ${otp}. It expires in 10 minutes.`,
-          }),
-        });
+      // Optional: dispatch email via Brevo HTTPS API if configured in Worker secrets
+      if (env.BREVO_API_KEY) {
+        const rawFrom = String(env.BREVO_FROM || env.SMTP_FROM || '').trim();
+        const match = rawFrom.match(/^(.*?)<([^>]+)>$/);
+        const sender = match
+          ? { name: match[1].trim() || 'OptiManager', email: match[2].trim() }
+          : { name: 'OptiManager', email: rawFrom };
+        if (sender.email) {
+          await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: {
+              'api-key': String(env.BREVO_API_KEY).replace(/\s+/g, ''),
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({
+              sender,
+              to: [{ email }],
+              subject: `${otp} is your OptiManager password reset code`,
+              textContent: `Your OptiManager password reset code is: ${otp}. It expires in 10 minutes.`,
+            }),
+          });
+        }
       }
 
       return success(request, env, 200, generic, generic.message);

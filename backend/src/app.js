@@ -9,6 +9,7 @@ import requestIdMiddleware from './middlewares/request-id.js';
 import notFoundHandler from './middlewares/not-found.js';
 import errorHandler from './middlewares/error-handler.js';
 import { sendSuccess, sendError } from './utils/response.js';
+import { getEmailDeliveryStatus } from './utils/mailer.js';
 
 // Route modules
 import setupRoutes from './modules/setup/setup.routes.js';
@@ -100,6 +101,7 @@ export const createApp = () => {
       checks: {
         database: 'UP',
         application: 'UP',
+        email: getEmailDeliveryStatus(),
       },
       timestamp: new Date().toISOString(),
     });

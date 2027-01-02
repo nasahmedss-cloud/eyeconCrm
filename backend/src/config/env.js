@@ -31,10 +31,7 @@ const envSchema = z.object({
   // Brevo HTTP Email API (Free 300 emails/day, no custom domain needed, works on Render)
   BREVO_API_KEY: z.string().optional(),
   BREVO_FROM: z.string().optional(),
-  // Resend HTTP Email API (Recommended with custom verified domain)
-  RESEND_API_KEY: z.string().optional(),
-  RESEND_FROM: z.string().optional(),
-  // Free Gmail SMTP for OTP Emails (Optional alternative to Resend)
+  // Free Gmail SMTP for OTP Emails (Optional alternative to Brevo)
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().optional(),
   SMTP_USER: z.string().optional(),

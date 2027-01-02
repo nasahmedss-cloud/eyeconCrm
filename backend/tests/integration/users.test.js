@@ -329,62 +329,6 @@ describe('User Management and Role Authorization', () => {
     expect(createRes.body.data.emailVerified).toBe(true);
   });
 
-  it('Delivers staff verification OTP through Resend HTTP API when RESEND_API_KEY is configured', async () => {
-    setMockMxResolver(async () => true);
-    const originalApiKey = env.RESEND_API_KEY;
-    const originalFrom = env.RESEND_FROM;
-    const originalFetch = globalThis.fetch;
-    const resendRequests = [];
-
-    env.RESEND_API_KEY = 're_test_key_12345';
-    env.RESEND_FROM = 'OptiManager <noreply@optivision.com>';
-    globalThis.fetch = async (url, init) => {
-      resendRequests.push({ url, init });
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ id: 'email_resend_123' }),
-      };
-    };
-
-    try {
-      const sendRes = await request(app)
-        .post('/api/v1/users/send-email-otp')
-        .set('Authorization', `Bearer ${ownerToken}`)
-        .send({
-          email: 'resend.staff@optivision.com',
-          name: 'Resend Staff',
-        });
-
-      expect(sendRes.status).toBe(200);
-      expect(sendRes.body.data.delivered).toBe(true);
-      expect(sendRes.body.data.mode).toBe('resend');
-      expect(resendRequests.length).toBe(1);
-      expect(resendRequests[0].url).toBe('https://api.resend.com/emails');
-      expect(resendRequests[0].init.headers.Authorization).toBe('Bearer re_test_key_12345');
-
-      const body = JSON.parse(resendRequests[0].init.body);
-      expect(body.from).toBe('OptiManager <noreply@optivision.com>');
-      expect(body.to).toEqual(['resend.staff@optivision.com']);
-      const otpMatch = body.subject.match(/^(\d{6})/);
-      expect(otpMatch).toBeTruthy();
-
-      const verifyRes = await request(app)
-        .post('/api/v1/users/verify-email-otp')
-        .set('Authorization', `Bearer ${ownerToken}`)
-        .send({
-          email: 'resend.staff@optivision.com',
-          otp: otpMatch[1],
-        });
-      expect(verifyRes.status).toBe(200);
-      expect(verifyRes.body.data.verified).toBe(true);
-    } finally {
-      env.RESEND_API_KEY = originalApiKey;
-      env.RESEND_FROM = originalFrom;
-      globalThis.fetch = originalFetch;
-    }
-  });
-
   it('Delivers staff verification OTP through Brevo HTTP API when BREVO_API_KEY is configured', async () => {
     setMockMxResolver(async () => true);
     const originalBrevoKey = env.BREVO_API_KEY;

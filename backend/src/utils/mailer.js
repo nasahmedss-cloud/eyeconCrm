@@ -17,12 +17,27 @@ export const isBrevoConfigured = () => {
   return Boolean(env.BREVO_API_KEY?.trim());
 };
 
-export const isResendConfigured = () => {
-  return Boolean(env.RESEND_API_KEY?.trim());
-};
-
 export const isSmtpConfigured = () => {
   return Boolean(env.SMTP_USER?.trim() && env.SMTP_APP_PASSWORD?.trim());
+};
+
+/**
+ * Returns non-sensitive email delivery readiness status for diagnostics.
+ */
+export const getEmailDeliveryStatus = () => {
+  const brevoKey = (env.BREVO_API_KEY || '').replace(/\s+/g, '');
+  const brevoFrom = (env.BREVO_FROM || env.SMTP_USER || '').trim();
+  const brevoSet = Boolean(brevoKey);
+  const smtpSet = isSmtpConfigured();
+
+  return {
+    configured: brevoSet || smtpSet,
+    provider: brevoSet ? 'brevo' : smtpSet ? 'smtp' : 'none',
+    brevoApiKeySet: brevoSet,
+    brevoKeyIsRestApiFormat: brevoSet ? brevoKey.startsWith('xkeysib-') : false,
+    brevoSenderSet: Boolean(brevoFrom),
+    smtpConfigured: smtpSet,
+  };
 };
 
 function _parseSenderAddress(rawFrom, fallbackName = 'OptiManager') {
@@ -100,53 +115,6 @@ async function _deliverViaBrevo({ to, name, subject, text, html }) {
   return { delivered: true, mode: 'brevo' };
 }
 
-async function _deliverViaResend({ to, subject, text, html }) {
-  const apiKey = env.RESEND_API_KEY.replace(/\s+/g, '');
-  const from = env.RESEND_FROM?.trim() || 'OptiManager <onboarding@resend.dev>';
-
-  let response;
-  try {
-    response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from,
-        to: [to],
-        subject,
-        text,
-        html,
-      }),
-      signal: AbortSignal.timeout(10000),
-    });
-  } catch (err) {
-    logger.error({ to, err: err.message }, 'Resend API request failed or timed out.');
-    throw new AppError(
-      `Email service request failed or timed out: ${err.message}`,
-      504,
-      'EMAIL_DELIVERY_TIMEOUT'
-    );
-  }
-
-  if (!response.ok) {
-    let message = `Resend email delivery failed (${response.status}).`;
-    try {
-      const payload = await response.json();
-      if (payload?.message) {
-        message = payload.message;
-      }
-    } catch (_) {
-      // Preserve default message
-    }
-    logger.error({ to, status: response.status, message }, 'Resend API rejected email delivery.');
-    throw new AppError(message, response.status >= 400 && response.status < 500 ? 400 : 502, 'EMAIL_DELIVERY_FAILED');
-  }
-
-  return { delivered: true, mode: 'resend' };
-}
-
 async function _deliverEmail({
   to,
   name,
@@ -167,19 +135,15 @@ async function _deliverEmail({
     return _deliverViaBrevo({ to, name, subject, text, html });
   }
 
-  if (isResendConfigured()) {
-    return _deliverViaResend({ to, subject, text, html });
-  }
-
   if (!isSmtpConfigured()) {
     logger.warn(
       { to, mode: env.NODE_ENV },
-      `Email delivery (BREVO_API_KEY, RESEND_API_KEY, or Gmail SMTP) is not configured. ${logContextLabel} OTP could not be emailed.`
+      `Email delivery (BREVO_API_KEY or Gmail SMTP) is not configured. ${logContextLabel} OTP could not be emailed.`
     );
     if (env.NODE_ENV === 'development') {
       logger.info(
         { to, devOtp: otp },
-        `[DEV ONLY] ${logContextLabel} OTP generated (configure BREVO_API_KEY, RESEND_API_KEY, or Gmail SMTP in backend/.env to send real emails).`
+        `[DEV ONLY] ${logContextLabel} OTP generated (configure BREVO_API_KEY and BREVO_FROM, or Gmail SMTP, in backend/.env to send real emails).`
       );
     }
     return { delivered: false, mode: 'unconfigured' };
