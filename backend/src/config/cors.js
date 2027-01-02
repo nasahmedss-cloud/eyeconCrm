@@ -6,9 +6,21 @@ import env from './env.js';
  * Allows configuring specific trusted origins or wildcard for development.
  */
 export const configureCors = () => {
-  const allowedOrigins = env.CORS_ORIGINS
-    ? env.CORS_ORIGINS.split(',').map((origin) => origin.trim())
-    : ['*'];
+  const configuredOrigins = env.CORS_ORIGINS
+    ? env.CORS_ORIGINS.split(',')
+        .map((origin) => origin.trim().replace(/\/+$/, ''))
+        .filter(Boolean)
+    : [];
+
+  // Always allow the live Render backend origin alongside configured frontend origins.
+  // Note: Remove '*' from Render's CORS_ORIGINS env var once production origins are locked down.
+  const allowedOrigins = Array.from(
+    new Set([
+      ...configuredOrigins,
+      'https://eyeconcrm.onrender.com',
+      'https://eyeconcrm.nas-ahmedss.workers.dev',
+    ])
+  );
 
   return cors({
     origin: (origin, callback) => {
@@ -17,7 +29,8 @@ export const configureCors = () => {
         return callback(null, true);
       }
 
-      if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+      const normalizedOrigin = origin.replace(/\/+$/, '');
+      if (allowedOrigins.includes('*') || allowedOrigins.includes(normalizedOrigin)) {
         return callback(null, true);
       }
 

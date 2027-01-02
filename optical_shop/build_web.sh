@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Default production config (can be overridden by Cloudflare environment variables)
-API_URL="${API_BASE_URL:-https://eyecon-crm.onrender.com/api/v1}"
+API_URL="${API_BASE_URL:-https://eyeconcrm.onrender.com/api/v1}"
 GOOGLE_ID="${GOOGLE_CLIENT_ID:-780003409098-k7mlh5dvmnsqktf5o542fdtqqlaclpru.apps.googleusercontent.com}"
 
 # Normalize trailing slash and ensure /api/v1 suffix

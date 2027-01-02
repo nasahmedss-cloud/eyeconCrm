@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 /// Centralized application configuration.
 /// 
 /// Runtime values can be injected at build time using Flutter `--dart-define`:
@@ -15,18 +13,8 @@ import 'package:flutter/foundation.dart';
 class AppConfig {
   AppConfig._();
 
-  /// Default development URLs:
-  /// - Android Emulator: 10.0.2.2 points to host PC
-  /// - Web / Desktop / iOS Simulator: localhost / 127.0.0.1
-  static String get _defaultDevUrl {
-    if (kIsWeb) return 'http://localhost:5000/api/v1';
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.android:
-        return 'http://10.0.2.2:5000/api/v1';
-      default:
-        return 'http://localhost:5000/api/v1';
-    }
-  }
+  /// Default production backend URL (override with `--dart-define=API_BASE_URL=...` for local dev).
+  static String get _defaultBaseUrl => 'https://eyeconcrm.onrender.com/api/v1';
 
   /// The active base URL for backend REST API communications.
   static String get apiBaseUrl {
@@ -34,7 +22,7 @@ class AppConfig {
     if (definedUrl.isNotEmpty) {
       return _normalizeUrl(definedUrl);
     }
-    return _defaultDevUrl;
+    return _defaultBaseUrl;
   }
 
   /// Optional dedicated auth URL (for example, a Cloudflare Auth Worker URL).
