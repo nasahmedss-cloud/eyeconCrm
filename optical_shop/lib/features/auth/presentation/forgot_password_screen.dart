@@ -10,7 +10,7 @@ import '../../authentication/validators/auth_validators.dart';
 import '../../authentication/widgets/auth_text_field.dart';
 import 'auth_controller.dart';
 
-/// Two-step Forgot Password flow backed by Cloudflare Turnstile + Gmail SMTP OTP.
+/// Two-step Forgot Password flow backed by Cloudflare Turnstile + Brevo OTP email.
 class ForgotPasswordScreen extends ConsumerStatefulWidget {
   final String? initialEmail;
 

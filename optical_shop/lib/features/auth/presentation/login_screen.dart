@@ -343,8 +343,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                           ],
                         ),
-                        GestureDetector(
-                          onTap: isLoading ? null : _openForgotPassword,
+                        TextButton(
+                          onPressed: isLoading ? null : _openForgotPassword,
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
                           child: Text(
                             'Forgot Password?',
                             style: AppTextStyles.link,

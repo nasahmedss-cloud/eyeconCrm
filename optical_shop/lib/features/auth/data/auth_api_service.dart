@@ -108,7 +108,10 @@ class AuthApiService {
     );
 
     if (response is Map<String, dynamic>) {
-      return response['message'] as String? ??
+      final payload = response['data'] is Map<String, dynamic>
+          ? response['data'] as Map<String, dynamic>
+          : response;
+      return payload['message'] as String? ??
           'If an account with that email exists, a reset code has been sent.';
     }
     return 'If an account with that email exists, a reset code has been sent.';
@@ -129,7 +132,10 @@ class AuthApiService {
     );
 
     if (response is Map<String, dynamic>) {
-      return response['valid'] == true;
+      final payload = response['data'] is Map<String, dynamic>
+          ? response['data'] as Map<String, dynamic>
+          : response;
+      return payload['valid'] == true;
     }
     return true;
   }
@@ -154,7 +160,10 @@ class AuthApiService {
     );
 
     if (response is Map<String, dynamic>) {
-      return response['message'] as String? ??
+      final payload = response['data'] is Map<String, dynamic>
+          ? response['data'] as Map<String, dynamic>
+          : response;
+      return payload['message'] as String? ??
           'Password has been reset successfully.';
     }
     return 'Password has been reset successfully.';
