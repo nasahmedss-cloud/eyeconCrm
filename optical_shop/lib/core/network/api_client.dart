@@ -182,7 +182,8 @@ class ApiClient {
     } on TimeoutException catch (_) {
       throw ApiException.timeout();
     } on http.ClientException catch (e) {
-      throw ApiException.networkError(e.message);
+      final uriSuffix = e.uri != null ? ' (${e.uri})' : '';
+      throw ApiException.networkError('${e.message}$uriSuffix');
     } catch (e) {
       if (e is ApiException) rethrow;
       throw ApiException.networkError('Network error: $e');
@@ -199,7 +200,8 @@ class ApiClient {
         } on TimeoutException catch (_) {
           throw ApiException.timeout();
         } on http.ClientException catch (e) {
-          throw ApiException.networkError(e.message);
+          final uriSuffix = e.uri != null ? ' (${e.uri})' : '';
+          throw ApiException.networkError('${e.message}$uriSuffix');
         } catch (e) {
           if (e is ApiException) rethrow;
           throw ApiException.networkError('Network error: $e');

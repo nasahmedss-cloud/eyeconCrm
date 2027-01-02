@@ -1,5 +1,7 @@
 import cors from 'cors';
 import env from './env.js';
+import logger from './logger.js';
+import { AppError } from '../utils/app-error.js';
 
 /**
  * OptiManager CORS Configuration
@@ -34,8 +36,14 @@ export const configureCors = () => {
         return callback(null, true);
       }
 
-      const error = new Error(`Origin '${origin}' not allowed by OptiManager CORS policy.`);
-      return callback(error, false);
+      logger.warn({ origin: normalizedOrigin }, 'Blocked request by CORS policy');
+      return callback(
+        AppError.forbidden(
+          `Origin '${normalizedOrigin}' is not allowed by CORS policy.`,
+          'CORS_NOT_ALLOWED'
+        ),
+        false
+      );
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
