@@ -260,8 +260,27 @@ export class UserService {
       );
     }
 
+    let shouldRevokeSessions = false;
     if (updateData.name !== undefined) {
       user.name = updateData.name.trim();
+    }
+    if (updateData.email !== undefined) {
+      const normalizedEmail = updateData.email.toLowerCase().trim();
+      if (normalizedEmail !== user.email) {
+        const existingEmailUser = await User.findOne({
+          email: normalizedEmail,
+          _id: { $ne: user._id },
+        });
+        if (existingEmailUser) {
+          throw AppError.conflict(
+            'Another user with this email address already exists.',
+            'EMAIL_EXISTS'
+          );
+        }
+        user.email = normalizedEmail;
+        user.emailVerified = true; // Owner-verified edit
+        shouldRevokeSessions = true;
+      }
     }
     if (updateData.mobile !== undefined) {
       user.mobile = updateData.mobile.trim();
@@ -270,7 +289,6 @@ export class UserService {
       user.role = updateData.role;
     }
 
-    let shouldRevokeSessions = false;
     if (updateData.isActive !== undefined) {
       user.isActive = updateData.isActive;
       if (!updateData.isActive) {

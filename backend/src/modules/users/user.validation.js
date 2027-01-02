@@ -43,6 +43,7 @@ export const updateUserStatusSchema = z.object({
 export const updateTeamMemberSchema = z
   .object({
     name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100).optional(),
+    email: z.string().trim().email('Valid email is required').toLowerCase().optional(),
     mobile: z.string().trim().max(30).optional(),
     role: z.enum(['manager', 'staff']).optional(),
     isActive: z.boolean().optional(),
@@ -58,6 +59,7 @@ export const updateTeamMemberSchema = z
   .refine(
     (data) =>
       data.name !== undefined ||
+      data.email !== undefined ||
       data.mobile !== undefined ||
       data.role !== undefined ||
       data.isActive !== undefined ||

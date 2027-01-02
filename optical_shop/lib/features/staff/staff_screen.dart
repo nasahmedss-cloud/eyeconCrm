@@ -235,6 +235,7 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
         },
         onSaveChanges: ({
           required String name,
+          required String email,
           required String mobile,
           required String role,
           required bool isActive,
@@ -243,6 +244,7 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
           final client = ref.read(apiClientProvider);
           final body = <String, dynamic>{
             'name': name,
+            'email': email,
             'mobile': mobile,
             'role': role,
             'isActive': isActive,
@@ -461,7 +463,11 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                                     ? Icons.manage_accounts
                                     : Icons.badge;
 
+                            final canOwnerEdit =
+                                isOwner && !isCurrent && m.role != UserRole.owner && m.id.isNotEmpty;
+
                             return ListTile(
+                              onTap: canOwnerEdit && !isUpdating ? () => _openEditMemberDialog(m) : null,
                               contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                               leading: CircleAvatar(
                                 backgroundColor: AppColors.surface,
@@ -539,12 +545,19 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                                       style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.primaryText, fontSize: 12),
                                     ),
                                   ),
-                                  if (isOwner && !isCurrent && m.role != UserRole.owner && m.id.isNotEmpty) ...[
-                                    const SizedBox(width: AppSpacing.xs),
-                                    IconButton(
-                                      tooltip: 'Edit Details & Forgot Password',
-                                      icon: const Icon(Icons.edit_outlined, size: 19, color: AppColors.accent),
+                                  if (canOwnerEdit) ...[
+                                    const SizedBox(width: AppSpacing.sm),
+                                    OutlinedButton.icon(
                                       onPressed: isUpdating ? null : () => _openEditMemberDialog(m),
+                                      icon: const Icon(Icons.edit_outlined, size: 15),
+                                      label: const Text('Edit Details', style: TextStyle(fontSize: 12)),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppColors.accent,
+                                        side: const BorderSide(color: AppColors.accent),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                        minimumSize: const Size(0, 32),
+                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      ),
                                     ),
                                   ],
                                   if (isOwner && !isCurrent && m.id.isNotEmpty) ...[
@@ -1087,6 +1100,7 @@ class _EditStaffMemberDialog extends StatefulWidget {
   final Future<Map<String, dynamic>> Function() onSendResetOtp;
   final Future<TeamMember?> Function({
     required String name,
+    required String email,
     required String mobile,
     required String role,
     required bool isActive,
@@ -1107,12 +1121,15 @@ class _EditStaffMemberDialog extends StatefulWidget {
 class _EditStaffMemberDialogState extends State<_EditStaffMemberDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameCtrl;
+  late final TextEditingController _emailCtrl;
   late final TextEditingController _mobileCtrl;
   final _newPasswordCtrl = TextEditingController();
+  final _confirmPasswordCtrl = TextEditingController();
 
   late String _selectedRole;
   late bool _isActive;
   bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
   bool _isSaving = false;
   bool _isSendingResetOtp = false;
   String? _statusMessage;
@@ -1122,6 +1139,7 @@ class _EditStaffMemberDialogState extends State<_EditStaffMemberDialog> {
   void initState() {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.member.name);
+    _emailCtrl = TextEditingController(text: widget.member.email);
     _mobileCtrl = TextEditingController(text: widget.member.mobile);
     _selectedRole = widget.member.role == UserRole.manager ? 'manager' : 'staff';
     _isActive = widget.member.isActive;
@@ -1130,8 +1148,10 @@ class _EditStaffMemberDialogState extends State<_EditStaffMemberDialog> {
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _emailCtrl.dispose();
     _mobileCtrl.dispose();
     _newPasswordCtrl.dispose();
+    _confirmPasswordCtrl.dispose();
     super.dispose();
   }
 
@@ -1181,6 +1201,7 @@ class _EditStaffMemberDialogState extends State<_EditStaffMemberDialog> {
     try {
       final updated = await widget.onSaveChanges(
         name: _nameCtrl.text.trim(),
+        email: _emailCtrl.text.trim().toLowerCase(),
         mobile: _mobileCtrl.text.trim(),
         role: _selectedRole,
         isActive: _isActive,
@@ -1232,28 +1253,6 @@ class _EditStaffMemberDialogState extends State<_EditStaffMemberDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: AppSpacing.borderRadiusSm,
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.email_outlined, size: 16, color: AppColors.accent),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          widget.member.email,
-                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primaryText),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
                 TextFormField(
                   controller: _nameCtrl,
                   enabled: !busy,
@@ -1267,6 +1266,17 @@ class _EditStaffMemberDialogState extends State<_EditStaffMemberDialog> {
                     }
                     return null;
                   },
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextFormField(
+                  controller: _emailCtrl,
+                  enabled: !busy,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Login Email *',
+                    prefixIcon: Icon(Icons.email_outlined, size: 18),
+                  ),
+                  validator: AuthValidators.validateEmail,
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextFormField(
@@ -1357,6 +1367,33 @@ class _EditStaffMemberDialogState extends State<_EditStaffMemberDialog> {
                   validator: (val) {
                     if (val == null || val.isEmpty) return null;
                     return widget.validatePassword(val);
+                  },
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextFormField(
+                  controller: _confirmPasswordCtrl,
+                  enabled: !busy,
+                  obscureText: _obscureConfirmPassword,
+                  decoration: InputDecoration(
+                    labelText: 'Confirm New Password',
+                    hintText: 'Re-enter new password',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded, size: 18),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscureConfirmPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                        size: 18,
+                      ),
+                      onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+                    ),
+                  ),
+                  validator: (val) {
+                    if (_newPasswordCtrl.text.isEmpty && (val == null || val.isEmpty)) {
+                      return null;
+                    }
+                    if (val != _newPasswordCtrl.text) {
+                      return 'Passwords do not match.';
+                    }
+                    return null;
                   },
                 ),
                 if (_statusMessage != null) ...[
