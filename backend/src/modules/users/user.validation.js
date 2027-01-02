@@ -40,6 +40,31 @@ export const updateUserStatusSchema = z.object({
   isActive: z.boolean({ required_error: 'isActive boolean flag is required' }),
 });
 
+export const updateTeamMemberSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100).optional(),
+    mobile: z.string().trim().max(30).optional(),
+    role: z.enum(['manager', 'staff']).optional(),
+    isActive: z.boolean().optional(),
+    newPassword: z
+      .string()
+      .min(8, 'Password must be at least 8 characters')
+      .max(128)
+      .regex(/[A-Z]/, 'Must contain at least one uppercase letter')
+      .regex(/[a-z]/, 'Must contain at least one lowercase letter')
+      .regex(/[0-9]/, 'Must contain at least one number')
+      .optional(),
+  })
+  .refine(
+    (data) =>
+      data.name !== undefined ||
+      data.mobile !== undefined ||
+      data.role !== undefined ||
+      data.isActive !== undefined ||
+      data.newPassword !== undefined,
+    { message: 'Provide at least one field to update.' }
+  );
+
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
   newPassword: z
@@ -57,5 +82,6 @@ export default {
   createUserSchema,
   updateProfileSchema,
   updateUserStatusSchema,
+  updateTeamMemberSchema,
   changePasswordSchema,
 };

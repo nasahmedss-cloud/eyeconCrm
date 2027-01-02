@@ -220,6 +220,58 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
     }
   }
 
+  Future<void> _openEditMemberDialog(TeamMember member) async {
+    final updatedMember = await showDialog<TeamMember>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _EditStaffMemberDialog(
+        member: member,
+        validatePassword: _validateStrongPassword,
+        onSendResetOtp: () async {
+          final client = ref.read(apiClientProvider);
+          final res = await client.post('/users/${member.id}/send-reset-otp');
+          final data = res['data'];
+          return data is Map<String, dynamic> ? data : const <String, dynamic>{};
+        },
+        onSaveChanges: ({
+          required String name,
+          required String mobile,
+          required String role,
+          required bool isActive,
+          String? newPassword,
+        }) async {
+          final client = ref.read(apiClientProvider);
+          final body = <String, dynamic>{
+            'name': name,
+            'mobile': mobile,
+            'role': role,
+            'isActive': isActive,
+            if (newPassword != null && newPassword.isNotEmpty) 'newPassword': newPassword,
+          };
+          final res = await client.patch('/users/${member.id}', body: body);
+          final data = res['data'];
+          if (data is Map<String, dynamic>) {
+            return TeamMember.fromJson(data);
+          }
+          return null;
+        },
+      ),
+    );
+
+    if (updatedMember != null && mounted) {
+      setState(() {
+        _members = _members.map((m) => m.id == updatedMember.id ? updatedMember : m).toList();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Updated ${updatedMember.roleDisplayName} "${updatedMember.name}" (${updatedMember.email}).',
+          ),
+        ),
+      );
+    }
+  }
+
   Future<void> _toggleMemberStatus(TeamMember member) async {
     final nextActive = !member.isActive;
     setState(() => _updatingMemberIds.add(member.id));
@@ -487,8 +539,16 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
                                       style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.primaryText, fontSize: 12),
                                     ),
                                   ),
+                                  if (isOwner && !isCurrent && m.role != UserRole.owner && m.id.isNotEmpty) ...[
+                                    const SizedBox(width: AppSpacing.xs),
+                                    IconButton(
+                                      tooltip: 'Edit Details & Forgot Password',
+                                      icon: const Icon(Icons.edit_outlined, size: 19, color: AppColors.accent),
+                                      onPressed: isUpdating ? null : () => _openEditMemberDialog(m),
+                                    ),
+                                  ],
                                   if (isOwner && !isCurrent && m.id.isNotEmpty) ...[
-                                    const SizedBox(width: AppSpacing.sm),
+                                    const SizedBox(width: AppSpacing.xs),
                                     Switch(
                                       value: m.isActive,
                                       onChanged: isUpdating ? null : (_) => _toggleMemberStatus(m),
@@ -1015,6 +1075,332 @@ class _AddStaffMemberDialogState extends State<_AddStaffMemberDialog> {
                   child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                 )
               : const Text('Create Account'),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditStaffMemberDialog extends StatefulWidget {
+  final TeamMember member;
+  final String? Function(String?) validatePassword;
+  final Future<Map<String, dynamic>> Function() onSendResetOtp;
+  final Future<TeamMember?> Function({
+    required String name,
+    required String mobile,
+    required String role,
+    required bool isActive,
+    String? newPassword,
+  }) onSaveChanges;
+
+  const _EditStaffMemberDialog({
+    required this.member,
+    required this.validatePassword,
+    required this.onSendResetOtp,
+    required this.onSaveChanges,
+  });
+
+  @override
+  State<_EditStaffMemberDialog> createState() => _EditStaffMemberDialogState();
+}
+
+class _EditStaffMemberDialogState extends State<_EditStaffMemberDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _mobileCtrl;
+  final _newPasswordCtrl = TextEditingController();
+
+  late String _selectedRole;
+  late bool _isActive;
+  bool _obscurePassword = true;
+  bool _isSaving = false;
+  bool _isSendingResetOtp = false;
+  String? _statusMessage;
+  bool _statusIsError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.member.name);
+    _mobileCtrl = TextEditingController(text: widget.member.mobile);
+    _selectedRole = widget.member.role == UserRole.manager ? 'manager' : 'staff';
+    _isActive = widget.member.isActive;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _mobileCtrl.dispose();
+    _newPasswordCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendResetOtp() async {
+    setState(() {
+      _isSendingResetOtp = true;
+      _statusMessage = null;
+      _statusIsError = false;
+    });
+    try {
+      final res = await widget.onSendResetOtp();
+      if (!mounted) return;
+      final delivered = res['delivered'] == true;
+      setState(() {
+        _isSendingResetOtp = false;
+        _statusIsError = !delivered;
+        _statusMessage = delivered
+            ? '6-digit password reset OTP sent to ${widget.member.email}. They can use Login → Forgot Password to set a new password.'
+            : 'Email delivery is not configured yet (set BREVO_API_KEY and BREVO_FROM in Render).';
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSendingResetOtp = false;
+        _statusIsError = true;
+        _statusMessage = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSendingResetOtp = false;
+        _statusIsError = true;
+        _statusMessage = 'Failed to send reset OTP: $e';
+      });
+    }
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _isSaving = true;
+      _statusMessage = null;
+      _statusIsError = false;
+    });
+
+    final newPass = _newPasswordCtrl.text;
+    try {
+      final updated = await widget.onSaveChanges(
+        name: _nameCtrl.text.trim(),
+        mobile: _mobileCtrl.text.trim(),
+        role: _selectedRole,
+        isActive: _isActive,
+        newPassword: newPass.isNotEmpty ? newPass : null,
+      );
+      if (mounted) {
+        Navigator.pop(context, updated);
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _statusIsError = true;
+        _statusMessage = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _statusIsError = true;
+        _statusMessage = 'Failed to update account: $e';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = _isSaving || _isSendingResetOtp;
+
+    return AlertDialog(
+      title: const Row(
+        children: [
+          Icon(Icons.manage_accounts_rounded, color: AppColors.accent),
+          SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              'Edit Staff / Manager (Owner Only)',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: AppSpacing.borderRadiusSm,
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.email_outlined, size: 16, color: AppColors.accent),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          widget.member.email,
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primaryText),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextFormField(
+                  controller: _nameCtrl,
+                  enabled: !busy,
+                  decoration: const InputDecoration(
+                    labelText: 'Full Name *',
+                    prefixIcon: Icon(Icons.person_outline_rounded, size: 18),
+                  ),
+                  validator: (v) {
+                    if (v == null || v.trim().length < 2) {
+                      return 'Name must be at least 2 characters.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextFormField(
+                  controller: _mobileCtrl,
+                  enabled: !busy,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Mobile Number',
+                    prefixIcon: Icon(Icons.phone_outlined, size: 18),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                DropdownButtonFormField<String>(
+                  initialValue: _selectedRole,
+                  decoration: const InputDecoration(
+                    labelText: 'Role *',
+                    prefixIcon: Icon(Icons.badge_outlined, size: 18),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'manager', child: Text('Manager')),
+                    DropdownMenuItem(value: 'staff', child: Text('Staff')),
+                  ],
+                  onChanged: busy
+                      ? null
+                      : (v) {
+                          if (v != null) setState(() => _selectedRole = v);
+                        },
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Account Active', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  subtitle: Text(
+                    _isActive ? 'Member can sign in normally' : 'Member is disabled and logged out',
+                    style: const TextStyle(fontSize: 11.5, color: AppColors.secondaryText),
+                  ),
+                  value: _isActive,
+                  onChanged: busy ? null : (v) => setState(() => _isActive = v),
+                ),
+                const Divider(color: AppColors.border, height: 22),
+                const Row(
+                  children: [
+                    Icon(Icons.lock_reset_rounded, size: 18, color: AppColors.accent),
+                    SizedBox(width: AppSpacing.xs),
+                    Text(
+                      'Forgot / Reset Password',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.primaryText),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                const Text(
+                  'Send a 6-digit OTP email (Brevo) or set a new password directly below as Owner.',
+                  style: TextStyle(fontSize: 11.5, color: AppColors.secondaryText),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: busy ? null : _sendResetOtp,
+                    icon: _isSendingResetOtp
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.mark_email_read_outlined, size: 16),
+                    label: Text(_isSendingResetOtp ? 'Sending Reset OTP...' : 'Send Forgot Password OTP Email'),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextFormField(
+                  controller: _newPasswordCtrl,
+                  enabled: !busy,
+                  obscureText: _obscurePassword,
+                  decoration: InputDecoration(
+                    labelText: 'Set New Password (Optional)',
+                    hintText: 'Leave blank to keep current password',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded, size: 18),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                        size: 18,
+                      ),
+                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                    ),
+                  ),
+                  validator: (val) {
+                    if (val == null || val.isEmpty) return null;
+                    return widget.validatePassword(val);
+                  },
+                ),
+                if (_statusMessage != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: (_statusIsError ? AppColors.error : AppColors.success).withValues(alpha: 0.1),
+                      borderRadius: AppSpacing.borderRadiusSm,
+                      border: Border.all(
+                        color: (_statusIsError ? AppColors.error : AppColors.success).withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Text(
+                      _statusMessage!,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: _statusIsError ? AppColors.error : AppColors.success,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: busy ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton.icon(
+          onPressed: busy ? null : _save,
+          icon: _isSaving
+              ? const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : const Icon(Icons.save_outlined, size: 16),
+          label: Text(_isSaving ? 'Saving...' : 'Save Changes'),
         ),
       ],
     );

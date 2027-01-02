@@ -1,11 +1,13 @@
 import crypto from 'node:crypto';
 import { User } from './user.model.js';
 import { Shop } from '../shops/shop.model.js';
+import { Session } from '../sessions/session.model.js';
+import { PasswordReset } from '../auth/password-reset.model.js';
 import { StaffEmailVerification } from './staff-email-verification.model.js';
 import { AppError } from '../../utils/app-error.js';
 import { hashPassword, verifyPassword } from '../../utils/password.js';
 import { verifyEmailDomainMx } from '../../utils/email-domain.js';
-import { sendStaffVerificationEmail } from '../../utils/mailer.js';
+import { sendStaffVerificationEmail, sendPasswordResetEmail } from '../../utils/mailer.js';
 
 const STAFF_OTP_TTL_MINUTES = 10;
 const STAFF_TOKEN_TTL_MINUTES = 15;
@@ -231,6 +233,133 @@ export class UserService {
     }
 
     return user;
+  }
+
+  /**
+   * Owner-only update for a Staff or Manager account within the same shop.
+   * Supports updating name, mobile, role, active status, and optional password reset.
+   * Revokes active sessions when password is reset or account is disabled.
+   */
+  async updateTeamMemberByOwner(userId, shopId, updateData, requestingUserId) {
+    const user = await User.findOne({ _id: userId, shopId });
+    if (!user) {
+      throw AppError.notFound('User not found in this shop.', 'USER_NOT_FOUND');
+    }
+
+    if (String(user._id) === String(requestingUserId)) {
+      throw AppError.badRequest(
+        'Use profile settings to edit your own owner account.',
+        'OWNER_SELF_EDIT_DISALLOWED'
+      );
+    }
+
+    if (user.role === 'owner') {
+      throw AppError.forbidden(
+        'Owner accounts cannot be modified through staff management.',
+        'OWNER_EDIT_FORBIDDEN'
+      );
+    }
+
+    if (updateData.name !== undefined) {
+      user.name = updateData.name.trim();
+    }
+    if (updateData.mobile !== undefined) {
+      user.mobile = updateData.mobile.trim();
+    }
+    if (updateData.role !== undefined) {
+      user.role = updateData.role;
+    }
+
+    let shouldRevokeSessions = false;
+    if (updateData.isActive !== undefined) {
+      user.isActive = updateData.isActive;
+      if (!updateData.isActive) {
+        shouldRevokeSessions = true;
+      }
+    }
+
+    let passwordResetApplied = false;
+    if (updateData.newPassword) {
+      user.passwordHash = await hashPassword(updateData.newPassword);
+      passwordResetApplied = true;
+      shouldRevokeSessions = true;
+    }
+
+    await user.save();
+
+    if (shouldRevokeSessions) {
+      await Session.updateMany(
+        { userId: user._id, revokedAt: null },
+        { $set: { revokedAt: new Date() } }
+      );
+    }
+
+    return {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      mobile: user.mobile,
+      isActive: user.isActive,
+      emailVerified: user.emailVerified,
+      passwordResetApplied,
+      createdAt: user.createdAt,
+    };
+  }
+
+  /**
+   * Owner-triggered Forgot Password OTP email sent to a Staff/Manager via Brevo.
+   */
+  async sendTeamMemberPasswordResetOtp(userId, shopId, requestingUserId) {
+    const user = await User.findOne({ _id: userId, shopId });
+    if (!user) {
+      throw AppError.notFound('User not found in this shop.', 'USER_NOT_FOUND');
+    }
+
+    if (user.role === 'owner' && String(user._id) !== String(requestingUserId)) {
+      throw AppError.forbidden(
+        'Cannot send a password reset OTP for another owner account.',
+        'OWNER_RESET_FORBIDDEN'
+      );
+    }
+
+    if (!user.isActive) {
+      throw AppError.badRequest(
+        'This account is disabled. Enable it before sending a password reset OTP.',
+        'ACCOUNT_DEACTIVATED'
+      );
+    }
+
+    const normalizedEmail = user.email.toLowerCase().trim();
+    await PasswordReset.updateMany(
+      { email: normalizedEmail, usedAt: null },
+      { $set: { usedAt: new Date() } }
+    );
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = _sha256Hex(`${normalizedEmail}:${otp}`);
+    const expiresAt = new Date(Date.now() + STAFF_OTP_TTL_MINUTES * 60 * 1000);
+
+    await PasswordReset.create({
+      userId: user._id,
+      email: normalizedEmail,
+      otpHash,
+      expiresAt,
+    });
+
+    const delivery = await sendPasswordResetEmail({
+      to: normalizedEmail,
+      name: user.name,
+      otp,
+      expiresInMinutes: STAFF_OTP_TTL_MINUTES,
+    });
+
+    return {
+      email: normalizedEmail,
+      delivered: delivery.delivered,
+      mode: delivery.mode,
+      expiresInMinutes: STAFF_OTP_TTL_MINUTES,
+    };
   }
 
   async changePassword(userId, { currentPassword, newPassword }) {

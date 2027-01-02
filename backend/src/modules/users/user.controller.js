@@ -43,6 +43,25 @@ export class UserController {
     return sendSuccess(res, 200, updated, 'User status updated successfully');
   });
 
+  updateTeamMember = asyncHandler(async (req, res) => {
+    const updated = await userService.updateTeamMemberByOwner(
+      req.params.id,
+      req.shopId,
+      req.body,
+      req.user._id
+    );
+    return sendSuccess(res, 200, updated, 'Team member details updated successfully');
+  });
+
+  sendTeamMemberResetOtp = asyncHandler(async (req, res) => {
+    const result = await userService.sendTeamMemberPasswordResetOtp(
+      req.params.id,
+      req.shopId,
+      req.user._id
+    );
+    return sendSuccess(res, 200, result, 'Password reset OTP processed successfully');
+  });
+
   changePassword = asyncHandler(async (req, res) => {
     const result = await userService.changePassword(req.user._id, req.body);
     return sendSuccess(res, 200, result, 'Password changed successfully');

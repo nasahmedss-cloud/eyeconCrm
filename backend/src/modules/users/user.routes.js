@@ -6,6 +6,7 @@ import {
   createUserSchema,
   updateProfileSchema,
   updateUserStatusSchema,
+  updateTeamMemberSchema,
   changePasswordSchema,
 } from './user.validation.js';
 import { authenticate } from '../../middlewares/authenticate.js';
@@ -38,7 +39,18 @@ router.get('/', authorize(['owner', 'manager']), userController.listUsers);
 router.post('/', authorize(['owner', 'manager']), validateRequest(createUserSchema), userController.createUser);
 router.get('/:id', authorize(['owner', 'manager']), userController.getUser);
 
-// Account status changes (strictly restricted to Shop Owner)
+// Team member edits, password resets & status changes (strictly restricted to Shop Owner)
+router.patch(
+  '/:id',
+  authorize(['owner']),
+  validateRequest(updateTeamMemberSchema),
+  userController.updateTeamMember
+);
+router.post(
+  '/:id/send-reset-otp',
+  authorize(['owner']),
+  userController.sendTeamMemberResetOtp
+);
 router.patch(
   '/:id/status',
   authorize(['owner']),
